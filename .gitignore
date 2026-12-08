@@ -64,3 +64,10 @@ firebase-service-account*.json
 venv/
 __pycache__/
 *.pkl
+
+# Local backups, legacy ML folder, and scratch files (never commit)
+backup_*/
+*.bak
+FULL_STRUCTURE.txt
+backend/ml/
+lib/services/ml_intervention_service.dart
