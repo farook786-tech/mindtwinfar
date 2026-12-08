@@ -55,6 +55,16 @@ class PredictResponse(BaseModel):
     lexicon_version: str = ""
 
 
+@app.get("/")
+def root():
+    return {
+        "service": "MindTwin Crisis Detection ML Service",
+        "status": "ok" if model is not None else "degraded",
+        "health": "/health",
+        "docs": "/docs",
+    }
+
+
 @app.get("/health")
 def health():
     return {

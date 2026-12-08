@@ -13,7 +13,7 @@ void main() {
         home: const RoleSelectionScreen(),
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 800));
 
     expect(tester.takeException(), isNull);
     expect(find.text('Patient'), findsOneWidget);

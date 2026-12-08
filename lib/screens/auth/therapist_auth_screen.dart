@@ -1,3 +1,5 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 
@@ -27,6 +29,7 @@ class _TherapistAuthScreenState extends State<TherapistAuthScreen> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   final _name = TextEditingController();
+  final _phone = TextEditingController();
   final _license = TextEditingController();
   final _specialty = TextEditingController();
   bool _isLogin = true;
@@ -44,6 +47,7 @@ class _TherapistAuthScreenState extends State<TherapistAuthScreen> {
     _email.dispose();
     _password.dispose();
     _name.dispose();
+    _phone.dispose();
     _license.dispose();
     _specialty.dispose();
     super.dispose();
@@ -70,6 +74,17 @@ class _TherapistAuthScreenState extends State<TherapistAuthScreen> {
     // Success, or account created but the registration call failed on the
     // network: the gate routes to home / pending / "finish registration".
     if (outcome.success || outcome.code == 'registration-incomplete') {
+      final phone = _phone.text.trim();
+      final uid = FirebaseAuth.instance.currentUser?.uid;
+      if (!_isLogin && uid != null && phone.isNotEmpty) {
+        try {
+          await FirebaseFirestore.instance
+              .collection('users')
+              .doc(uid)
+              .set({'phone': phone}, SetOptions(merge: true));
+        } catch (_) {}
+      }
+      if (!mounted) return;
       AppEntryScreen.restart(context);
       return;
     }
@@ -145,6 +160,14 @@ class _TherapistAuthScreenState extends State<TherapistAuthScreen> {
                 ),
                 if (!_isLogin) ...[
                   AuthTextField(
+                    controller: _phone,
+                    label: 'Mobile number (for patient/clinic calls)',
+                    hint: '+919876543210',
+                    icon: Icons.phone_outlined,
+                    keyboardType: TextInputType.phone,
+                    autofillHints: const [AutofillHints.telephoneNumber],
+                  ),
+                  AuthTextField(
                     controller: _license,
                     label: 'License number',
                     hint: 'Professional license / registration',
@@ -178,6 +201,21 @@ class _TherapistAuthScreenState extends State<TherapistAuthScreen> {
                   loading: _loading,
                   onPressed: _submit,
                 ),
+                if (_isLogin) ...[
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    onPressed: _loading
+                        ? null
+                        : () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => PasswordRecoveryScreen(initialEmail: _email.text.trim()),
+                              ),
+                            ),
+                    icon: const Icon(Icons.sms_outlined, size: 18),
+                    label: const Text('Sign in with Mobile OTP'),
+                  ),
+                ],
                 const SizedBox(height: 16),
                 TextButton(
                   onPressed: _loading

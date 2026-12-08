@@ -48,7 +48,6 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
   // when this State is disposed.
   String? _streamsFor;
   Stream<DocumentSnapshot<Map<String, dynamic>>>? _userStreamCache;
-  Stream<QuerySnapshot<Map<String, dynamic>>>? _dailyLogsStreamCache;
   Stream<List<AppointmentV2>>? _appointmentsStreamCache;
   Future<int>? _streakFuture;
 
@@ -66,11 +65,6 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
     _streamsFor = patientId;
     _userStreamCache =
         _firestore.collection('users').doc(patientId).snapshots();
-    _dailyLogsStreamCache = _firestore
-        .collection('daily_logs')
-        .where('patientId', isEqualTo: patientId)
-        .limit(10)
-        .snapshots();
     _appointmentsStreamCache = _appointmentService.watchForPatient(patientId);
     _streakFuture = null;
   }
@@ -111,8 +105,11 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
   }
 
   Stream<QuerySnapshot<Map<String, dynamic>>> _dailyLogsStream(String patientId) {
-    _ensureStreams(patientId);
-    return _dailyLogsStreamCache!;
+    return _firestore
+        .collection('daily_logs')
+        .where('patientId', isEqualTo: patientId)
+        .limit(10)
+        .snapshots();
   }
 
   Stream<List<AppointmentV2>> _appointmentsStream(String patientId) {
@@ -169,32 +166,37 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
   /// Fallback when `users.streak` is absent: computed locally from daily_logs.
   /// Not written back (the check-in flow owns `streak`).
   Future<int> _calculateStreak(String patientId) async {
-    final now = DateTime.now();
-    final startWindow = now.subtract(const Duration(days: 400));
+    try {
+      final now = DateTime.now();
+      final startWindow = now.subtract(const Duration(days: 400));
 
-    final snapshot = await _firestore
-        .collection('daily_logs')
-        .where('patientId', isEqualTo: patientId)
-        .limit(400)
-        .get();
+      final snapshot = await _firestore
+          .collection('daily_logs')
+          .where('patientId', isEqualTo: patientId)
+          .limit(400)
+          .get()
+          .timeout(const Duration(seconds: 6));
 
-    final loggedDates = <DateTime>{};
-    for (final doc in snapshot.docs) {
-      final ts = doc.data()['timestamp'];
-      if (ts is! Timestamp) continue;
-      final d = ts.toDate();
-      if (d.isBefore(startWindow)) continue;
-      loggedDates.add(DateTime(d.year, d.month, d.day));
+      final loggedDates = <DateTime>{};
+      for (final doc in snapshot.docs) {
+        final ts = doc.data()['timestamp'];
+        if (ts is! Timestamp) continue;
+        final d = ts.toDate();
+        if (d.isBefore(startWindow)) continue;
+        loggedDates.add(DateTime(d.year, d.month, d.day));
+      }
+
+      var streak = 0;
+      var cursor = DateTime(now.year, now.month, now.day);
+      while (loggedDates.contains(cursor)) {
+        streak += 1;
+        cursor = cursor.subtract(const Duration(days: 1));
+      }
+
+      return streak;
+    } catch (_) {
+      return 0;
     }
-
-    var streak = 0;
-    var cursor = DateTime(now.year, now.month, now.day);
-    while (loggedDates.contains(cursor)) {
-      streak += 1;
-      cursor = cursor.subtract(const Duration(days: 1));
-    }
-
-    return streak;
   }
 
   String _streakText(int? streak) {
@@ -422,16 +424,7 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
     );
   }
 
-  Widget _buildRiskCard(String patientId) {
-    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-      stream: _userStream(patientId),
-      builder: (context, userSnapshot) {
-        if (userSnapshot.connectionState == ConnectionState.waiting &&
-            !userSnapshot.hasData) {
-          return const AppCard(child: Center(child: CircularProgressIndicator()));
-        }
-
-        final userData = userSnapshot.data?.data();
+  Widget _buildRiskCard(String patientId, Map<String, dynamic>? userData) {
         final riskScore = _toDouble(userData?['latestRiskScore']);
         if (riskScore == null) {
           return AppCard(
@@ -537,8 +530,6 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
             ],
           ),
         );
-      },
-    );
   }
 
   Widget _buildStreakCard(String patientId, Map<String, dynamic>? userData) {
@@ -1114,7 +1105,7 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(child: _buildRiskCard(patientId)),
+                  Expanded(child: _buildRiskCard(patientId, userData)),
                   const SizedBox(width: 12),
                   Expanded(child: _buildStreakCard(patientId, userData)),
                 ],
