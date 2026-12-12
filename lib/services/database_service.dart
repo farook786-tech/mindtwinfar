@@ -38,13 +38,21 @@ class DatabaseService {
 
     return await openDatabase(
       dbFile,
-      version: 5,
+      version: 6,
       onCreate: _createTables,
       onUpgrade: _onUpgrade,
     );
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 6) {
+      // AI transcripts for voice journals: language + safety signal, and
+      // whether the (text-only) entry has been shared with the therapist.
+      await db.execute('ALTER TABLE voice_journals ADD COLUMN language TEXT').catchError((_) {});
+      await db.execute('ALTER TABLE voice_journals ADD COLUMN crisisRisk TEXT').catchError((_) {});
+      await db.execute('ALTER TABLE voice_journals ADD COLUMN shared INTEGER DEFAULT 0').catchError((_) {});
+      await db.execute('ALTER TABLE voice_journals ADD COLUMN sharedAt TEXT').catchError((_) {});
+    }
     if (oldVersion < 5) {
       await db.execute('''
         CREATE TABLE IF NOT EXISTS pending_assessments (
@@ -209,6 +217,10 @@ class DatabaseService {
         duration INTEGER,
         date TEXT,
         sentimentScore REAL,
+        language TEXT,
+        crisisRisk TEXT,
+        shared INTEGER DEFAULT 0,
+        sharedAt TEXT,
         FOREIGN KEY (patientId) REFERENCES patients(id)
       )
     ''');
@@ -530,6 +542,9 @@ class DatabaseService {
     required int duration,
     required String date,
     required double sentimentScore,
+    String? language,
+    String? crisisRisk,
+    bool shared = false,
   }) async {
     final db = await database;
     await db.insert(
@@ -542,8 +557,51 @@ class DatabaseService {
         'duration': duration,
         'date': date,
         'sentimentScore': sentimentScore,
+        'language': language,
+        'crisisRisk': crisisRisk,
+        'shared': shared ? 1 : 0,
+        'sharedAt': shared ? DateTime.now().toIso8601String() : null,
       },
     );
+  }
+
+  /// Updates the AI transcript (and its light-tone metadata) for a saved
+  /// recording without touching the audio file.
+  Future<void> updateVoiceJournalTranscript(
+    String id, {
+    required String transcription,
+    double? sentimentScore,
+    String? language,
+    String? crisisRisk,
+  }) async {
+    final db = await database;
+    final values = <String, Object?>{
+      'transcription': transcription,
+      if (sentimentScore != null) 'sentimentScore': sentimentScore,
+      if (language != null) 'language': language,
+      if (crisisRisk != null) 'crisisRisk': crisisRisk,
+    };
+    await db.update(
+      'voice_journals',
+      values,
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  Future<void> markVoiceJournalShared(String id) async {
+    final db = await database;
+    await db.update(
+      'voice_journals',
+      {'shared': 1, 'sharedAt': DateTime.now().toIso8601String()},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  Future<void> deleteVoiceJournal(String id) async {
+    final db = await database;
+    await db.delete('voice_journals', where: 'id = ?', whereArgs: [id]);
   }
 
   Future<List<Map<String, dynamic>>> getVoiceJournals(String patientId) async {

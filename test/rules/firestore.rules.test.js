@@ -766,6 +766,29 @@ describe('journal_entries', () => {
     await assertFails(deleteDoc(doc(therapist(), `journal_entries/${ref.id}`)));
     await assertSucceeds(deleteDoc(doc(patient(), `journal_entries/${ref.id}`)));
   });
+  it('patient may attach an AI transcript without rewriting the entry', async () => {
+    const ref = await assertSucceeds(addDoc(collection(patient(), 'journal_entries'), entry({ transcript: null })));
+    await assertSucceeds(updateDoc(ref, {
+      transcript: 'a new transcript',
+      language: 'hi',
+      sentiment: 'negative',
+      crisisRisk: 'low',
+      transcribedAt: serverTimestamp(),
+    }));
+    // The original content and ownership are immutable.
+    await assertFails(updateDoc(ref, { text: 'rewritten' }));
+    await assertFails(updateDoc(ref, { patientId: 'p2' }));
+    await assertFails(updateDoc(ref, { therapistId: 't2' }));
+    // A therapist may read but never rewrite a patient's journal.
+    await assertFails(updateDoc(doc(therapist(), `journal_entries/${ref.id}`), { transcript: 'x' }));
+  });
+  it('rejects malformed transcript metadata', async () => {
+    const ref = await assertSucceeds(addDoc(collection(patient(), 'journal_entries'), entry()));
+    await assertFails(updateDoc(ref, { sentiment: 'angry' }));
+    await assertFails(updateDoc(ref, { crisisRisk: 'critical' }));
+    await assertFails(updateDoc(ref, { transcript: 'x'.repeat(10001) }));
+    await assertFails(updateDoc(ref, { language: 'x'.repeat(41) }));
+  });
   it('validation', async () => {
     await assertSucceeds(addDoc(collection(patient(), 'journal_entries'), entry({ text: 'x'.repeat(10000) })));
     await assertFails(addDoc(collection(patient(), 'journal_entries'), entry({ text: 'x'.repeat(10001) })));

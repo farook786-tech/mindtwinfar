@@ -428,7 +428,24 @@ service cloud.firestore {
     function journalFields() {
       return ['patientId', 'therapistId', 'source', 'text', 'transcript', 'durationSeconds',
               'hasAudio', 'audioUploaded', 'situation', 'distortion', 'reframedThought',
-              'intensityBefore', 'intensityAfter', 'createdAt', 'clientCreatedAt'];
+              'intensityBefore', 'intensityAfter', 'createdAt', 'clientCreatedAt',
+              'language', 'sentiment', 'crisisRisk', 'transcribedAt'];
+    }
+    // A patient may attach/refresh an AI transcript after saving, but may not
+    // rewrite the original entry, move it to another patient, or re-stamp the
+    // therapist. Therapists still cannot modify journal content.
+    function journalTranscriptFields() {
+      return ['transcript', 'language', 'sentiment', 'crisisRisk', 'transcribedAt'];
+    }
+    function optEnum(d, k, values) {
+      return !(k in d) || d[k] == null || (d[k] is string && d[k] in values);
+    }
+    function validJournalTranscript(d) {
+      return optString(d, 'transcript', 10000)
+        && optString(d, 'language', 40)
+        && optEnum(d, 'sentiment', ['positive', 'neutral', 'negative', 'mixed'])
+        && optEnum(d, 'crisisRisk', ['none', 'low', 'high'])
+        && optTimestamp(d, 'transcribedAt');
     }
     match /journal_entries/{entryId} {
       allow read: if canReadPatientDoc();
@@ -438,7 +455,7 @@ service cloud.firestore {
         && request.resource.data.source in ['voice_journal', 'cbt_reframe']
         && request.resource.data.text is string
         && request.resource.data.text.size() <= 10000
-        && optString(request.resource.data, 'transcript', 10000)
+        && validJournalTranscript(request.resource.data)
         && optString(request.resource.data, 'situation', 2000)
         && optString(request.resource.data, 'distortion', 200)
         && optString(request.resource.data, 'reframedThought', 4000)
@@ -449,7 +466,13 @@ service cloud.firestore {
         && optBool(request.resource.data, 'audioUploaded')
         && request.resource.data.createdAt == request.time
         && optTimestamp(request.resource.data, 'clientCreatedAt');
-      allow update: if false;
+      allow update: if signedIn()
+        && resource.data.patientId == uid()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(journalTranscriptFields())
+        && validJournalTranscript(request.resource.data)
+        && request.resource.data.patientId == resource.data.patientId
+        && request.resource.data.therapistId == resource.data.therapistId
+        && request.resource.data.createdAt == resource.data.createdAt;
       allow delete: if signedIn() && resource.data.patientId == uid();
     }
 
