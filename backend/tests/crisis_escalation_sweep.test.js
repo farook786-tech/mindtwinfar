@@ -33,17 +33,17 @@ describe('sweepUnacknowledgedCrises', () => {
       }),
     };
 
+    const query = {
+      where: () => query,
+      orderBy: () => query,
+      limit: () => query,
+      startAfter: () => query,
+      get: async () => ({ size: 1, docs: [fakeDoc] }),
+    };
+
     const fakeDb = () => ({
       collection: (name) => {
-        if (name === 'crisis_events') {
-          return {
-            where: () => ({
-              limit: () => ({
-                get: async () => ({ size: 1, docs: [fakeDoc] }),
-              }),
-            }),
-          };
-        }
+        if (name === 'crisis_events') return query;
         if (name === 'caregiver_links') {
           return {
             where: () => ({
@@ -61,8 +61,10 @@ describe('sweepUnacknowledgedCrises', () => {
       db: fakeDb,
       Timestamp: { fromMillis: (ms) => ms },
       FieldValue: { serverTimestamp: () => 'SERVER_TS' },
-      sendPushToUser: async (uid, payload) => {
-        pushes.push({ uid, payload });
+      // Push API takes a single object (uid + payload). Positional calls used
+      // to silently drop every escalation push because uid was undefined.
+      sendPushToUser: async (payload) => {
+        pushes.push(payload);
       },
       logger: { warn: () => {}, info: () => {} },
       slaMs: 5 * 60 * 1000,
@@ -74,5 +76,7 @@ describe('sweepUnacknowledgedCrises', () => {
     expect(updates[0].escalationLevel).toBe(1);
     expect(pushes).toHaveLength(2);
     expect(pushes.map((p) => p.uid)).toEqual(['ther_1', 'care_1']);
+    expect(pushes[0]).toMatchObject({ app: 'therapist', channelId: 'clinical_critical' });
+    expect(pushes[1]).toMatchObject({ app: 'patient', channelId: 'clinical_critical' });
   });
 });

@@ -388,14 +388,17 @@ class AppointmentService {
 
   /// Either party cancels. [byRole] is 'patient' or 'therapist'.
   Future<void> cancel(AppointmentV2 appt, {required String byRole, String reason = ''}) async {
-    _requireUid();
+    final uid = _requireUid();
     final r = reason.trim();
     await _transition(
       appt.id,
       allowedFrom: const [AppointmentStatus.requested, AppointmentStatus.scheduled],
       apply: (cur) => {
         'status': AppointmentStatus.cancelled,
-        'cancelledBy': byRole,
+        // The rules require the cancellations stamp to be the caller's own
+        // uid (never the literal role string), so a cancellation is
+        // attributable and cannot be forged for another account.
+        'cancelledBy': uid,
         if (r.isNotEmpty)
           'notes': _appendNote(cur['notes'], 'Cancelled by $byRole: $r'),
       },

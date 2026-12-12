@@ -41,24 +41,39 @@ const requireRole = (allowedRoles) => {
   };
 };
 
-// Returns true when the authenticated caller may access the given patient record.
-// Admin and therapists have access; a patient may only access their own record
-// (identified by their Firebase UID or their local patient profile id).
-const canAccessPatient = (req, patientId) => {
-  if (!patientId) return true;
-  if (req.userRole === 'admin') return true;
-  if (req.userRole === 'therapist') return true;
-  if (patientId === req.userId) return true;
+// Resolve a patient row from either the internal patient id or the user id
+// (Firebase UID for Firebase accounts).
+const findPatientRow = (idOrUserId) => {
+  if (!idOrUserId) return null;
   try {
-    const row = DatabaseService.getInstance().getDB()
-      .prepare('SELECT id FROM patients WHERE user_id = ?')
-      .get(req.userId);
-    if (row && row.id === patientId) return true;
-  } catch (_) {}
+    return DatabaseService.getInstance().getDB()
+      .prepare('SELECT id, user_id, therapist_id FROM patients WHERE id = ? OR user_id = ? LIMIT 1')
+      .get(idOrUserId, idOrUserId) || null;
+  } catch (_) {
+    return null;
+  }
+};
+
+// Returns true when the authenticated caller may access the given patient
+// record. Least privilege:
+//   * admin: any patient
+//   * patient: only their own record (internal id or user id)
+//   * therapist: only a patient currently assigned to them
+//     (patients.therapist_id == caller), never an arbitrary patient.
+const canAccessPatient = (req, patientId) => {
+  if (!patientId) return false;
+  if (req.userRole === 'admin') return true;
+  if (patientId === req.userId) return true;
+
+  const patient = findPatientRow(patientId);
+  if (!patient) return false;
+  if (patient.user_id === req.userId) return true;
+  if (req.userRole === 'therapist' && patient.therapist_id === req.userId) return true;
   return false;
 };
 
-// Middleware: rejects a patient who tries to access another patient's record.
+// Middleware: rejects a patient who tries to access another patient's record,
+// and rejects a therapist who is not assigned to the patient.
 const requirePatientAccess = (req, res, next) => {
   const patientId = req.params.patientId || req.body.patientId;
   if (patientId && !canAccessPatient(req, patientId)) {
@@ -81,6 +96,7 @@ module.exports = {
   authMiddleware,
   requireRole,
   canAccessPatient,
+  findPatientRow,
   requirePatientAccess,
   requireTherapistSelf
 };

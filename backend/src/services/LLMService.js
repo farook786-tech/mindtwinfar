@@ -251,6 +251,22 @@ Remember: You're Ally, their supportive friend on this journey. Be real, be cari
   }
 
   /**
+   * Owner (user id) of a conversation, used for authorization checks.
+   */
+  getConversationOwner(conversationId) {
+    try {
+      const row = this.db.prepare(`
+        SELECT user_id FROM chat_messages
+        WHERE conversation_id = ?
+        LIMIT 1
+      `).get(conversationId);
+      return row ? row.user_id : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /**
    * Get all conversations for a user
    */
   getUserConversations(userId) {

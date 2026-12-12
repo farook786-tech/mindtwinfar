@@ -1,10 +1,33 @@
 const express = require('express');
 const { v4: uuidv4 } = require('uuid');
 const DatabaseService = require('../database/Database');
-const { authMiddleware } = require('../middleware/auth');
+const { authMiddleware, findPatientRow } = require('../middleware/auth');
 
 const router = express.Router();
 const db = DatabaseService.getInstance();
+
+// Load a conversation with the owning patient's identities so every read and
+// write can be authorised (the conversation row only stores internal ids).
+const loadConversation = (conversationId) => {
+  try {
+    return db.getDB().prepare(`
+      SELECT c.*, p.user_id AS patient_user_id, p.therapist_id AS patient_therapist_id
+      FROM conversations c
+      LEFT JOIN patients p ON c.patient_id = p.id
+      WHERE c.id = ?
+    `).get(conversationId) || null;
+  } catch (_) {
+    return null;
+  }
+};
+
+// Only the patient, their assigned therapist, or an admin may touch a thread.
+const canAccessConversation = (req, conversation) => {
+  if (!conversation) return false;
+  if (req.userRole === 'admin') return true;
+  if (conversation.therapist_id === req.userId) return true;
+  return conversation.patient_user_id === req.userId;
+};
 
 // Get conversations for current user
 router.get('/conversations', authMiddleware, (req, res) => {
@@ -34,6 +57,15 @@ router.get('/conversations', authMiddleware, (req, res) => {
 router.get('/conversations/:conversationId', authMiddleware, (req, res) => {
   try {
     const database = db.getDB();
+    const conversation = loadConversation(req.params.conversationId);
+
+    if (!conversation) {
+      return res.status(404).json({ error: 'Conversation not found' });
+    }
+    if (!canAccessConversation(req, conversation)) {
+      return res.status(403).json({ error: 'Access denied to this conversation' });
+    }
+
     const messages = database.prepare(`
       SELECT m.*, u.name as sender_name
       FROM messages m
@@ -54,6 +86,14 @@ router.post('/conversations/:conversationId/messages', authMiddleware, (req, res
   try {
     const database = db.getDB();
     const { content, message_type = 'text' } = req.body;
+
+    const conversation = loadConversation(req.params.conversationId);
+    if (!conversation) {
+      return res.status(404).json({ error: 'Conversation not found' });
+    }
+    if (!canAccessConversation(req, conversation)) {
+      return res.status(403).json({ error: 'Access denied to this conversation' });
+    }
 
     if (!content) {
       return res.status(400).json({ error: 'Content required' });
@@ -92,11 +132,35 @@ router.post('/conversations', authMiddleware, (req, res) => {
     const database = db.getDB();
     const { patient_id, therapist_id, title } = req.body;
 
+    if (!patient_id || !therapist_id) {
+      return res.status(400).json({ error: 'patient_id and therapist_id are required' });
+    }
+
+    const patient = findPatientRow(patient_id);
+    if (!patient) {
+      return res.status(404).json({ error: 'Patient not found' });
+    }
+
+    // A conversation may only be created by one of its two participants:
+    //   * the patient for their own record and their assigned therapist,
+    //   * the assigned therapist for their own patient,
+    //   * an admin for any pairing.
+    const isAdmin = req.userRole === 'admin';
+    const isOwnPatient = patient.user_id === req.userId;
+    const isAssignedTherapist = req.userRole === 'therapist'
+      && patient.therapist_id === req.userId
+      && therapist_id === req.userId;
+
+    if (!isAdmin && !isAssignedTherapist
+        && !(isOwnPatient && patient.therapist_id && patient.therapist_id === therapist_id)) {
+      return res.status(403).json({ error: 'Access denied to this patient conversation' });
+    }
+
     // Check if conversation already exists
     const existing = database.prepare(`
       SELECT * FROM conversations
       WHERE patient_id = ? AND therapist_id = ?
-    `).get(patient_id, therapist_id);
+    `).get(patient.id, therapist_id);
 
     if (existing) {
       return res.json({ conversation: existing });
@@ -110,7 +174,7 @@ router.post('/conversations', authMiddleware, (req, res) => {
       VALUES (?, ?, ?, ?)
     `);
 
-    stmt.run(conversationId, patient_id, therapist_id, title || 'New Conversation');
+    stmt.run(conversationId, patient.id, therapist_id, title || 'New Conversation');
 
     const conversation = database.prepare('SELECT * FROM conversations WHERE id = ?')
       .get(conversationId);

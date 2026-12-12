@@ -12,8 +12,45 @@ import 'patients_tab.dart';
 import 'real_time_alerts_center_screen.dart';
 import 'simulator_tab.dart';
 
-class DashboardTab extends StatelessWidget {
+class DashboardTab extends StatefulWidget {
   const DashboardTab({super.key});
+
+  @override
+  State<DashboardTab> createState() => _DashboardTabState();
+}
+
+class _DashboardTabState extends State<DashboardTab> {
+  String? _boundTherapistId;
+  Stream<DocumentSnapshot<Map<String, dynamic>>>? _therapistStream;
+  Stream<QuerySnapshot<Map<String, dynamic>>>? _patientsStream;
+  Stream<QuerySnapshot<Map<String, dynamic>>>? _crisisStream;
+  Stream<QuerySnapshot<Map<String, dynamic>>>? _logsStream;
+
+  // Streams are created once per signed-in therapist. Rebuilding the widget
+  // (theme change, parent rebuild, any outer stream emission) must never
+  // recreate them, or every rebuild re-subscribes and costs extra reads.
+  void _bindStreams(String therapistId) {
+    if (_boundTherapistId == therapistId) return;
+    _boundTherapistId = therapistId;
+    final db = FirebaseFirestore.instance;
+    final usersRef = db.collection('users');
+    _therapistStream = usersRef.doc(therapistId).snapshots();
+    _patientsStream = usersRef
+        .where('role', isEqualTo: 'patient')
+        .where('therapistId', isEqualTo: therapistId)
+        .snapshots();
+    _crisisStream = db
+        .collection('crisis_events')
+        .where('therapistId', isEqualTo: therapistId)
+        .where('acknowledged', isEqualTo: false)
+        .snapshots();
+    _logsStream = db
+        .collection('daily_logs')
+        .where('therapistId', isEqualTo: therapistId)
+        .orderBy('timestamp', descending: true)
+        .limit(300)
+        .snapshots();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -29,33 +66,21 @@ class DashboardTab extends StatelessWidget {
       );
     }
 
-    final usersRef = FirebaseFirestore.instance.collection('users');
+    _bindStreams(therapistId);
 
     return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-      stream: usersRef.doc(therapistId).snapshots(),
+      stream: _therapistStream,
       builder: (context, therapistSnapshot) {
         final therapistName = _safeString(therapistSnapshot.data?.data()?['name'], fallback: 'Therapist');
 
         return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-          stream: usersRef
-              .where('role', isEqualTo: 'patient')
-              .where('therapistId', isEqualTo: therapistId)
-              .snapshots(),
+          stream: _patientsStream,
           builder: (context, patientsSnapshot) {
             return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-              stream: FirebaseFirestore.instance
-                  .collection('crisis_events')
-                  .where('therapistId', isEqualTo: therapistId)
-                  .where('acknowledged', isEqualTo: false)
-                  .snapshots(),
+              stream: _crisisStream,
               builder: (context, crisisSnapshot) {
                 return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-                  stream: FirebaseFirestore.instance
-                      .collection('daily_logs')
-                      .where('therapistId', isEqualTo: therapistId)
-                      .orderBy('timestamp', descending: true)
-                      .limit(300)
-                      .snapshots(),
+                  stream: _logsStream,
                   builder: (context, logsSnapshot) {
                         final isLoading = therapistSnapshot.connectionState == ConnectionState.waiting ||
                             patientsSnapshot.connectionState == ConnectionState.waiting ||

@@ -29,6 +29,9 @@ const otherTherapist = () => env.authenticatedContext('t2', { role: 'therapist' 
 const pendingTherapist = () => env.authenticatedContext('tp', { role: 'therapist_pending' }).firestore();
 const noRole = () => env.authenticatedContext('p3', {}).firestore();
 const anon = () => env.unauthenticatedContext().firestore();
+const caregiver = () => env.authenticatedContext('c1', { role: 'patient', email: 'care@example.com', email_verified: true }).firestore();
+const otherCaregiver = () => env.authenticatedContext('c2', { role: 'patient', email: 'other@example.com', email_verified: true }).firestore();
+const unverifiedCaregiver = () => env.authenticatedContext('c3', { role: 'patient', email: 'care@example.com', email_verified: false }).firestore();
 
 async function seed() {
   await env.withSecurityRulesDisabled(async (ctx) => {
@@ -39,6 +42,11 @@ async function seed() {
     await w('users/tp', { role: 'therapist_pending', status: 'pending', name: 'Dr Pending' });
     await w('users/p1', { role: 'patient', therapistId: 't1', therapistName: 'Dr One', name: 'Pat' });
     await w('users/p2', { role: 'patient', therapistId: 't2', therapistName: 'Dr Two', name: 'Other' });
+    await w('caregiver_links/p1_pending_1', {
+      patientId: 'p1', patientName: 'Pat', caregiverEmail: 'care@example.com', status: 'pending',
+      consent: { shareCrisisAlerts: true, shareWellnessStatus: true, shareMedications: false },
+      createdAt: PAST,
+    });
     await w('invite_codes/ABCDEFGH', { therapistId: 't1', active: true });
     await w('daily_logs/l1', { patientId: 'p1', therapistId: 't1', timestamp: PAST, riskScore: 50 });
     await w('daily_logs/l2', { patientId: 'p2', therapistId: 't2', timestamp: PAST, riskScore: 10 });
@@ -131,6 +139,45 @@ describe('users', () => {
       await assertFails(updateDoc(doc(patient(), 'users/p1'), f));
     }
   });
+  it('owner may save privacy preferences and AI consent; shape is validated', async () => {
+    await assertSucceeds(updateDoc(doc(patient(), 'users/p1'), {
+      settings: {
+        privacy: {
+          hipaaCompliantSharing: true,
+          federatedResearch: false,
+          anonymousDataSharing: true,
+          thirdPartyAnalytics: false,
+          updatedAt: serverTimestamp(),
+        },
+      },
+    }));
+
+    await assertSucceeds(setDoc(doc(patient(), 'users/p1'), {
+      settings: {
+        aiSummaryConsent: true,
+        aiSummaryConsentUpdatedAt: serverTimestamp(),
+        privacy: {
+          hipaaCompliantSharing: true,
+          federatedResearch: true,
+          anonymousDataSharing: false,
+          thirdPartyAnalytics: true,
+          updatedAt: serverTimestamp(),
+        },
+      },
+    }, { merge: true }));
+
+    // Wrong types and unknown keys are rejected.
+    await assertFails(updateDoc(doc(patient(), 'users/p1'), {
+      settings: { privacy: { hipaaCompliantSharing: 'yes' } },
+    }));
+    await assertFails(updateDoc(doc(patient(), 'users/p1'), {
+      settings: { privacy: { shareEverything: true } },
+    }));
+    await assertFails(updateDoc(doc(patient(), 'users/p1'), {
+      settings: 'not-a-map',
+    }));
+  });
+
   it('owner validation: risk score range', async () => {
     await assertFails(updateDoc(doc(patient(), 'users/p1'), { latestRiskScore: 101 }));
   });
@@ -918,6 +965,145 @@ describe('C-SSRS screener (clinical_assessments type cssrs) and cssrs_high crisi
     await assertFails(updateDoc(doc(patient(), 'users/p1'), { latestCssrs: { risk: 'low' } }));
     await assertFails(updateDoc(doc(patient(), 'users/p1'), { latestCssrs: { risk: 'low', at: PAST, x: 1 } }));
     await assertFails(updateDoc(doc(therapist(), 'users/p1'), { latestCssrs: { risk: 'none', at: serverTimestamp() } }));
+  });
+});
+
+// ----------------------------------------------------------- caregiver_links
+describe('caregiver_links', () => {
+  const consent = (over = {}) => ({
+    shareCrisisAlerts: true, shareWellnessStatus: true, shareMedications: false, ...over,
+  });
+  const pending = (over = {}) => ({
+    patientId: 'p1', patientName: 'Pat', caregiverEmail: 'care@example.com',
+    status: 'pending', consent: consent(), createdAt: serverTimestamp(), ...over,
+  });
+  const active = (over = {}) => ({
+    patientId: 'p1', patientName: 'Pat', caregiverEmail: 'care@example.com',
+    caregiverUid: 'c1', caregiverName: 'Care One', status: 'active', consent: consent(),
+    pendingLinkId: 'p1_pending_1', acceptedAt: serverTimestamp(), ...over,
+  });
+
+  async function acceptInvite() {
+    const db = caregiver();
+    const b = writeBatch(db);
+    b.set(doc(db, 'caregiver_links/p1_c1'), active());
+    b.delete(doc(db, 'caregiver_links/p1_pending_1'));
+    await assertSucceeds(b.commit());
+    return db;
+  }
+
+  it('patient creates a normalized pending invite; shape is validated', async () => {
+    await assertSucceeds(setDoc(doc(patient(), 'caregiver_links/p1_pending_new'), pending()));
+    await assertFails(setDoc(doc(otherPatient(), 'caregiver_links/p2_pending_new'),
+      pending({ patientId: 'p1' })));
+    await assertFails(setDoc(doc(patient(), 'caregiver_links/p1_pending_case'),
+      pending({ caregiverEmail: 'Care@Example.com' })));
+    await assertFails(setDoc(doc(patient(), 'caregiver_links/p1_pending_bad'),
+      pending({ caregiverEmail: 'not-an-email' })));
+    await assertFails(setDoc(doc(patient(), 'caregiver_links/p1_pending_extra'), pending({ extra: true })));
+    await assertFails(setDoc(doc(patient(), 'caregiver_links/p1_pending_consent'),
+      pending({ consent: { shareCrisisAlerts: true } })));
+    await assertFails(setDoc(doc(patient(), 'caregiver_links/p1_pending_ts'), pending({ createdAt: PAST })));
+    await assertFails(setDoc(doc(therapist(), 'caregiver_links/p1_pending_t'), pending()));
+  });
+
+  it('caregiver can only list/read invites addressed to the signed-in email', async () => {
+    const db = caregiver();
+    await assertSucceeds(getDocs(query(collection(db, 'caregiver_links'),
+      where('caregiverEmail', '==', 'care@example.com'))));
+    await assertSucceeds(getDoc(doc(db, 'caregiver_links/p1_pending_1')));
+    await assertFails(getDocs(collection(db, 'caregiver_links')));
+    await assertFails(getDocs(query(collection(db, 'caregiver_links'), where('patientId', '==', 'p1'))));
+    await assertFails(getDoc(doc(otherCaregiver(), 'caregiver_links/p1_pending_1')));
+    await assertFails(getDoc(doc(anon(), 'caregiver_links/p1_pending_1')));
+  });
+
+  it('accept is atomic: creates <patientId>_<uid> and consumes the pending invite', async () => {
+    const db = await acceptInvite();
+    const snap = await getDoc(doc(db, 'caregiver_links/p1_c1'));
+    if (!snap.exists() || snap.data().status !== 'active') throw new Error('active link missing');
+
+    let pendingExists = true;
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const snap =
+        await ctx.firestore().doc('caregiver_links/p1_pending_1').get();
+      pendingExists = snap.exists;
+    });
+    if (pendingExists) throw new Error('pending invite was not consumed');
+
+    // The deterministic id now authorizes only the consented data.
+    await assertSucceeds(getDoc(doc(db, 'users/p1')));
+    await assertSucceeds(getDocs(query(collection(db, 'crisis_events'),
+      where('patientId', '==', 'p1'), orderBy('timestamp', 'desc'))));
+    await assertFails(getDocs(query(collection(db, 'medications'), where('patientId', '==', 'p1'))));
+  });
+
+  it('unverified email can see the invite but cannot accept it', async () => {
+    const db = unverifiedCaregiver();
+    await assertSucceeds(getDocs(query(collection(db, 'caregiver_links'),
+      where('caregiverEmail', '==', 'care@example.com'))));
+
+    const b = writeBatch(db);
+    b.set(doc(db, 'caregiver_links/p1_c3'),
+      active({ caregiverUid: 'c3', pendingLinkId: 'p1_pending_1' }));
+    b.delete(doc(db, 'caregiver_links/p1_pending_1'));
+    await assertFails(b.commit());
+  });
+
+  it('rejects forged acceptance (wrong id, email, consent or missing invite)', async () => {
+    const db = caregiver();
+    const forged = async (over = {}, deletePending = true) => {
+      const { linkId = 'p1_c1', ...data } = over;
+      const b = writeBatch(db);
+      b.set(doc(db, `caregiver_links/${linkId}`), active(data));
+      if (deletePending) b.delete(doc(db, 'caregiver_links/p1_pending_1'));
+      await assertFails(b.commit());
+    };
+
+    await forged({ linkId: 'p1_evil' });
+    await forged({ caregiverEmail: 'other@example.com' });
+    await forged({ consent: consent({ shareMedications: true }) });
+    await forged({ pendingLinkId: 'does_not_exist' }, false);
+    await forged({ caregiverUid: 'c2' });
+  });
+
+  it('patient updates consent; consent changes apply to the caregiver immediately', async () => {
+    const db = await acceptInvite();
+
+    await assertSucceeds(getDoc(doc(db, 'users/p1')));
+
+    await assertSucceeds(updateDoc(doc(patient(), 'caregiver_links/p1_c1'), {
+      consent: consent({ shareCrisisAlerts: false, shareWellnessStatus: false }),
+      updatedAt: serverTimestamp(),
+    }));
+    await assertFails(getDoc(doc(db, 'users/p1')));
+    await assertFails(getDocs(query(collection(db, 'crisis_events'), where('patientId', '==', 'p1'))));
+
+    await assertFails(updateDoc(doc(patient(), 'caregiver_links/p1_c1'), {
+      consent: { shareCrisisAlerts: true }, updatedAt: serverTimestamp(),
+    }));
+    await assertFails(updateDoc(doc(patient(), 'caregiver_links/p1_c1'), {
+      status: 'pending', updatedAt: serverTimestamp(),
+    }));
+    await assertFails(updateDoc(doc(otherPatient(), 'caregiver_links/p1_c1'), {
+      consent: consent(), updatedAt: serverTimestamp(),
+    }));
+  });
+
+  it('revoke/decline removes access; non-owners cannot delete', async () => {
+    const db = await acceptInvite();
+    await assertFails(deleteDoc(doc(db, 'caregiver_links/p1_c1')));
+
+    await assertSucceeds(deleteDoc(doc(patient(), 'caregiver_links/p1_c1')));
+    await assertFails(getDoc(doc(db, 'users/p1')));
+
+    // A caregiver may decline a pending invite addressed to them.
+    await env.withSecurityRulesDisabled((ctx) =>
+      setDoc(doc(ctx.firestore(), 'caregiver_links/p1_pending_3'), pending()));
+    await assertSucceeds(deleteDoc(doc(db, 'caregiver_links/p1_pending_3')));
+    await env.withSecurityRulesDisabled((ctx) =>
+      setDoc(doc(ctx.firestore(), 'caregiver_links/p1_pending_4'), pending()));
+    await assertFails(deleteDoc(doc(otherCaregiver(), 'caregiver_links/p1_pending_4')));
   });
 });
 

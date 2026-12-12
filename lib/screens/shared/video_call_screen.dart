@@ -30,6 +30,7 @@ class VideoCallScreen extends StatefulWidget {
 class _VideoCallScreenState extends State<VideoCallScreen> {
   WebViewController? _controller;
   bool _loading = true;
+  late final Stream<DocumentSnapshot<Map<String, dynamic>>> _callStream;
 
   DocumentReference<Map<String, dynamic>> get _docRef =>
       FirebaseFirestore.instance.collection('appointments').doc(widget.appointmentId);
@@ -37,6 +38,7 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
   @override
   void initState() {
     super.initState();
+    _callStream = _docRef.snapshots();
     _setCallStatus('active');
     if (!kIsWeb) {
       _controller = WebViewController()
@@ -82,7 +84,7 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
           children: [
             Text('Session with ${widget.peerName}', style: const TextStyle(fontSize: 16)),
             StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-              stream: _docRef.snapshots(),
+              stream: _callStream,
               builder: (context, snap) {
                 final status = (snap.data?.data()?['callStatus'] ?? 'active').toString();
                 return Text(

@@ -46,7 +46,7 @@ const allowedOrigins = (process.env.CORS_ORIGIN || 'http://localhost:3000,http:/
   .map((origin) => origin.trim())
   .filter(Boolean);
 
-app.use(cors({
+const corsOptions = {
   origin: function(origin, callback) {
     // Allow same-origin / non-browser requests and configured origins only.
     if (!origin || allowedOrigins.includes(origin)) {
@@ -58,8 +58,12 @@ app.use(cors({
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
   credentials: true
-}));
-app.options('*', cors());
+};
+
+app.use(cors(corsOptions));
+// Preflight must use the same origin allow-list; the default cors() here
+// would answer every origin and silently defeat the policy above.
+app.options('*', cors(corsOptions));
 app.use(bodyParser.json({ limit: '10mb' }));
 app.use(bodyParser.urlencoded({ limit: '10mb', extended: true }));
 

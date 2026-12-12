@@ -15,8 +15,10 @@ import 'services/fcm_service.dart';
 import 'services/notification_router.dart';
 import 'services/notification_service.dart';
 import 'services/push_token_service.dart';
+import 'services/realtime_status_service.dart';
 import 'services/token_service.dart';
 import 'services/wearable_sync_service.dart';
+import 'widgets/realtime_status_banner.dart';
 
 /// Startup order (docs/DATA_MODEL.md):
 ///  1. Firebase.initializeApp
@@ -29,6 +31,9 @@ import 'services/wearable_sync_service.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   AppConfig.logStartupDiagnostics();
+  // Start before Firebase so a failed connection is reported by the banner
+  // rather than surfacing as a silent empty screen.
+  unawaited(RealtimeStatusService.instance.start());
 
   var firebaseReady = false;
   try {
@@ -142,7 +147,11 @@ class _MindTwinAppState extends State<MindTwinApp> {
         darkTheme: AppTheme.dark,
         themeMode: mode,
         navigatorKey: appNavigatorKey,
-        builder: (context, child) => ThemePaletteScope(child: child ?? const SizedBox.shrink()),
+        builder: (context, child) => ThemePaletteScope(
+          child: RealtimeStatusBanner(
+            child: child ?? const SizedBox.shrink(),
+          ),
+        ),
         // Every named entry point goes through the claim-based gate; there are
         // deliberately no direct '/patient' or '/therapist' routes.
         routes: <String, WidgetBuilder>{
@@ -164,7 +173,11 @@ class _FatalStartupApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
-      builder: (context, child) => ThemePaletteScope(child: child ?? const SizedBox.shrink()),
+      builder: (context, child) => ThemePaletteScope(
+        child: RealtimeStatusBanner(
+          child: child ?? const SizedBox.shrink(),
+        ),
+      ),
       home: Scaffold(
         body: Center(
           child: Padding(

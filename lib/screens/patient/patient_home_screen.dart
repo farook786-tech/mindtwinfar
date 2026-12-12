@@ -49,6 +49,7 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
   String? _streamsFor;
   Stream<DocumentSnapshot<Map<String, dynamic>>>? _userStreamCache;
   Stream<List<AppointmentV2>>? _appointmentsStreamCache;
+  Stream<QuerySnapshot<Map<String, dynamic>>>? _dailyLogsStreamCache;
   Future<int>? _streakFuture;
 
   String? get _patientId => _authService.currentUserId;
@@ -66,6 +67,15 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
     _userStreamCache =
         _firestore.collection('users').doc(patientId).snapshots();
     _appointmentsStreamCache = _appointmentService.watchForPatient(patientId);
+    // One ordered, bounded stream shared by the trend, chart and today's
+    // check-in builders. An unordered limit() would return an arbitrary 10
+    // documents, so "today" and "vs yesterday" could silently miss data.
+    _dailyLogsStreamCache = _firestore
+        .collection('daily_logs')
+        .where('patientId', isEqualTo: patientId)
+        .orderBy('timestamp', descending: true)
+        .limit(30)
+        .snapshots();
     _streakFuture = null;
   }
 
@@ -105,11 +115,8 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
   }
 
   Stream<QuerySnapshot<Map<String, dynamic>>> _dailyLogsStream(String patientId) {
-    return _firestore
-        .collection('daily_logs')
-        .where('patientId', isEqualTo: patientId)
-        .limit(10)
-        .snapshots();
+    _ensureStreams(patientId);
+    return _dailyLogsStreamCache!;
   }
 
   Stream<List<AppointmentV2>> _appointmentsStream(String patientId) {
@@ -173,6 +180,7 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
       final snapshot = await _firestore
           .collection('daily_logs')
           .where('patientId', isEqualTo: patientId)
+          .orderBy('timestamp', descending: true)
           .limit(400)
           .get()
           .timeout(const Duration(seconds: 6));

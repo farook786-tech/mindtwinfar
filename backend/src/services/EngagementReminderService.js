@@ -64,25 +64,40 @@ class EngagementReminderService {
       );
 
       if (shouldSendReminder) {
-        // Get patient device token
-        const patient = this.db.prepare(`
-          SELECT id FROM patients WHERE id = ?
-        `).get(patientId);
-
-        // Would retrieve device token from database in production
-        // For now, log the reminder
-        await this.notificationService.sendEngagementReminder(
-          patientId,
-          'device-token-placeholder',
+        // Resolve the patient's current device tokens inside
+        // NotificationService; never send to a placeholder token. Device
+        // tokens are stored under the account's user id, not the internal
+        // patient row id, so pass the owning user id when it is known.
+        const ownerId = this._deviceOwnerId(patientId);
+        const result = await this.notificationService.sendEngagementReminder(
+          ownerId,
+          null,
           dropoutRisk,
           daysSinceCheckIn,
         );
 
-        // Log reminder in database
-        this._logReminder(patientId, dropoutRisk, daysSinceCheckIn);
+        // Only record delivery when a device actually accepted the message,
+        // otherwise the next evaluation must retry instead of waiting out the
+        // anti-spam window for a reminder nobody received.
+        if (result && result.delivered) {
+          this._logReminder(patientId, dropoutRisk, daysSinceCheckIn);
+        }
       }
     } catch (error) {
       console.error(`Error processing reminder for patient ${patientId}:`, error);
+    }
+  }
+
+  /**
+   * The account id that owns a patient's device tokens, falling back to the
+   * internal patient id when the row or user linkage is unavailable.
+   */
+  _deviceOwnerId(patientId) {
+    try {
+      const row = this.db.prepare('SELECT user_id FROM patients WHERE id = ?').get(patientId);
+      return (row && row.user_id) || patientId;
+    } catch (_) {
+      return patientId;
     }
   }
 
@@ -207,12 +222,21 @@ class EngagementReminderService {
         return { success: false, error: 'No engagement data found' };
       }
 
-      await this.notificationService.sendEngagementReminder(
-        patientId,
-        'device-token-placeholder',
+      const ownerId = this._deviceOwnerId(patientId);
+      const result = await this.notificationService.sendEngagementReminder(
+        ownerId,
+        null,
         engagement.risk_of_dropout,
         engagement.days_since_check_in,
       );
+
+      if (!result || !result.delivered) {
+        return {
+          success: false,
+          queued: Boolean(result && result.queued),
+          error: 'No registered device received the reminder',
+        };
+      }
 
       // Log manual reminder
       this._logReminder(

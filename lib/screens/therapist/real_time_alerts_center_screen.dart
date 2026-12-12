@@ -13,8 +13,36 @@ import '../chat/chat_screen.dart';
 /// risk, PHQ-9 severe, vital out of range) is a `crisis_events` document
 /// (see docs/DATA_MODEL.md). The old `anomalies` section was removed: no
 /// Cloud Function writes that collection, so it could only ever be empty.
-class RealTimeAlertsCenterScreen extends StatelessWidget {
+class RealTimeAlertsCenterScreen extends StatefulWidget {
   const RealTimeAlertsCenterScreen({super.key});
+
+  @override
+  State<RealTimeAlertsCenterScreen> createState() =>
+      _RealTimeAlertsCenterScreenState();
+}
+
+class _RealTimeAlertsCenterScreenState
+    extends State<RealTimeAlertsCenterScreen> {
+  String? _boundTherapistId;
+  Stream<QuerySnapshot<Map<String, dynamic>>>? _activeStream;
+  Stream<QuerySnapshot<Map<String, dynamic>>>? _historyStream;
+
+  void _bindStreams(String therapistId) {
+    if (_boundTherapistId == therapistId) return;
+    _boundTherapistId = therapistId;
+    final events = FirebaseFirestore.instance.collection('crisis_events');
+    // Rules are not filters: every query is constrained to therapistId == me.
+    _activeStream = events
+        .where('therapistId', isEqualTo: therapistId)
+        .where('acknowledged', isEqualTo: false)
+        .orderBy('timestamp', descending: true)
+        .snapshots();
+    _historyStream = events
+        .where('therapistId', isEqualTo: therapistId)
+        .orderBy('timestamp', descending: true)
+        .limit(100)
+        .snapshots();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -29,16 +57,7 @@ class RealTimeAlertsCenterScreen extends StatelessWidget {
       );
     }
 
-    final events = FirebaseFirestore.instance.collection('crisis_events');
-    // Rules are not filters: every query is constrained to therapistId == me.
-    final activeQuery = events
-        .where('therapistId', isEqualTo: therapistId)
-        .where('acknowledged', isEqualTo: false)
-        .orderBy('timestamp', descending: true);
-    final historyQuery = events
-        .where('therapistId', isEqualTo: therapistId)
-        .orderBy('timestamp', descending: true)
-        .limit(100);
+    _bindStreams(therapistId);
 
     return DefaultTabController(
       length: 2,
@@ -57,13 +76,13 @@ class RealTimeAlertsCenterScreen extends StatelessWidget {
         body: TabBarView(
           children: [
             _AlertList(
-              query: activeQuery,
+              stream: _activeStream!,
               therapistId: therapistId,
               emptyTitle: 'All Clear',
               emptySubtitle: 'No unacknowledged alerts.',
             ),
             _AlertList(
-              query: historyQuery,
+              stream: _historyStream!,
               therapistId: therapistId,
               emptyTitle: 'No Alert History',
               emptySubtitle: 'Alerts for your patients will appear here.',
@@ -76,13 +95,13 @@ class RealTimeAlertsCenterScreen extends StatelessWidget {
 }
 
 class _AlertList extends StatelessWidget {
-  final Query<Map<String, dynamic>> query;
+  final Stream<QuerySnapshot<Map<String, dynamic>>> stream;
   final String therapistId;
   final String emptyTitle;
   final String emptySubtitle;
 
   const _AlertList({
-    required this.query,
+    required this.stream,
     required this.therapistId,
     required this.emptyTitle,
     required this.emptySubtitle,
@@ -91,7 +110,7 @@ class _AlertList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-      stream: query.snapshots(),
+      stream: stream,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
           return _ErrorState(error: snapshot.error);

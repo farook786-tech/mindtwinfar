@@ -16,17 +16,38 @@ class NotificationService {
   }
 
   /**
-   * Look up registered FCM tokens for a user from the device_tokens table.
+   * Look up registered FCM tokens for a user. Checks the local device_tokens
+   * table first, then the Firestore `fcm_tokens` collection the mobile apps
+   * write to, so reminders and alerts reach every registered device.
    */
-  _getTokensForUser(userId) {
+  async _getTokensForUser(userId) {
+    const tokens = new Set();
     try {
       const db = Database.getInstance().getDB();
       const rows = db.prepare('SELECT token FROM device_tokens WHERE user_id = ?').all(userId);
-      return rows.map((r) => r.token);
+      for (const row of rows) {
+        if (row.token) tokens.add(row.token);
+      }
     } catch (error) {
       console.warn('Unable to read device_tokens:', error.message);
-      return [];
     }
+
+    try {
+      const admin = getFirebaseAdmin();
+      if (admin) {
+        const snapshot = await admin.firestore()
+          .collection('fcm_tokens')
+          .where('uid', '==', userId)
+          .get();
+        snapshot.forEach((doc) => {
+          if (doc.id) tokens.add(doc.id);
+        });
+      }
+    } catch (error) {
+      console.warn('Unable to read Firestore fcm_tokens:', error.message);
+    }
+
+    return [...tokens];
   }
 
   /**
@@ -64,6 +85,19 @@ class NotificationService {
         pruneAll(staleTokens);
       } catch (error) {
         console.warn('Unable to prune stale device tokens:', error.message);
+      }
+
+      // Tokens written by the app live in Firestore; prune those too.
+      try {
+        const admin = getFirebaseAdmin();
+        if (admin) {
+          await Promise.all(staleTokens.map((token) =>
+            admin.firestore().collection('fcm_tokens').doc(token).delete()
+              .catch(() => {})
+          ));
+        }
+      } catch (error) {
+        console.warn('Unable to prune Firestore fcm_tokens:', error.message);
       }
     }
     return { delivered, queued: tokens.length - delivered };
@@ -165,7 +199,7 @@ class NotificationService {
       };
 
       // Send to the therapist's registered device tokens.
-      const tokens = this._getTokensForUser(therapistId);
+      const tokens = await this._getTokensForUser(therapistId);
       const result = await this._sendToTokens(tokens, message);
       if (result.delivered > 0) {
         console.log(`[FCM NOTIFICATION SENT] To ${result.delivered} device(s) for therapist ${therapistId}: ${title}`);
@@ -248,7 +282,7 @@ class NotificationService {
     }
 
     try {
-      const tokens = this._getTokensForUser(recipientUserId);
+      const tokens = await this._getTokensForUser(recipientUserId);
       if (!tokens.length) {
         console.log(`[CHAT NOTIFICATION QUEUED] No device for ${recipientUserId}`);
         return { queued: true, delivered: false };
@@ -308,7 +342,7 @@ class NotificationService {
       // Send to the patient's registered device tokens.
       const tokens = deviceToken
         ? [deviceToken]
-        : this._getTokensForUser(patientId);
+        : await this._getTokensForUser(patientId);
       const result = await this._sendToTokens(tokens, message);
       if (result.delivered > 0) {
         console.log(`[ENGAGEMENT REMINDER] Sent to ${result.delivered} device(s) for patient ${patientId}`);
@@ -371,7 +405,7 @@ class NotificationService {
       };
 
       // Send to the therapist's registered device tokens.
-      const tokens = this._getTokensForUser(therapistId);
+      const tokens = await this._getTokensForUser(therapistId);
       const result = await this._sendToTokens(tokens, message);
       if (result.delivered > 0) {
         console.log(`[TREATMENT MILESTONE] ${title} to ${result.delivered} device(s) for therapist ${therapistId}`);

@@ -1,7 +1,7 @@
 const express = require('express');
 const { v4: uuidv4 } = require('uuid');
 const DatabaseService = require('../database/Database');
-const { authMiddleware, requireRole } = require('../middleware/auth');
+const { authMiddleware, requireRole, requirePatientAccess } = require('../middleware/auth');
 
 const router = express.Router();
 const db = DatabaseService.getInstance();
@@ -25,23 +25,18 @@ router.get('/', authMiddleware, requireRole(['therapist']), (req, res) => {
 });
 
 // Get patient by ID
-router.get('/:patientId', authMiddleware, (req, res) => {
+router.get('/:patientId', authMiddleware, requirePatientAccess, (req, res) => {
   try {
     const database = db.getDB();
     const patient = database.prepare(`
       SELECT p.*, u.name, u.email 
       FROM patients p
       JOIN users u ON p.user_id = u.id
-      WHERE p.id = ?
-    `).get(req.params.patientId);
+      WHERE p.id = ? OR p.user_id = ?
+    `).get(req.params.patientId, req.params.patientId);
 
     if (!patient) {
       return res.status(404).json({ error: 'Patient not found' });
-    }
-
-    // Check authorization
-    if (patient.user_id !== req.userId && patient.therapist_id !== req.userId) {
-      return res.status(403).json({ error: 'Access denied' });
     }
 
     res.json({ patient });
@@ -51,22 +46,31 @@ router.get('/:patientId', authMiddleware, (req, res) => {
 });
 
 // Update patient
-router.put('/:patientId', authMiddleware, (req, res) => {
+router.put('/:patientId', authMiddleware, requirePatientAccess, (req, res) => {
   try {
     const database = db.getDB();
-    const patient = database.prepare('SELECT * FROM patients WHERE id = ?')
-      .get(req.params.patientId);
+    const patient = database.prepare('SELECT * FROM patients WHERE id = ? OR user_id = ?')
+      .get(req.params.patientId, req.params.patientId);
 
     if (!patient) {
       return res.status(404).json({ error: 'Patient not found' });
     }
 
-    // Only patient or their therapist can update
-    if (patient.user_id !== req.userId && patient.therapist_id !== req.userId) {
-      return res.status(403).json({ error: 'Access denied' });
-    }
-
     const { risk_score, wellbeing_score, current_risk_score, therapist_id } = req.body;
+
+    // Clinical scores must be finite numbers in range. Reassigning a patient to
+    // another therapist is an administrative action, never a patient- or
+    // therapist-side edit.
+    for (const [name, value] of Object.entries({ risk_score, wellbeing_score, current_risk_score })) {
+      if (value !== undefined && value !== null) {
+        if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 100) {
+          return res.status(400).json({ error: `${name} must be a number between 0 and 100` });
+        }
+      }
+    }
+    if (therapist_id !== undefined && req.userRole !== 'admin') {
+      return res.status(403).json({ error: 'Only an administrator can reassign a therapist' });
+    }
 
     const stmt = database.prepare(`
       UPDATE patients 
@@ -90,7 +94,7 @@ router.put('/:patientId', authMiddleware, (req, res) => {
 });
 
 // Get patient's daily logs
-router.get('/:patientId/daily-logs', authMiddleware, (req, res) => {
+router.get('/:patientId/daily-logs', authMiddleware, requirePatientAccess, (req, res) => {
   try {
     const database = db.getDB();
     const logs = database.prepare(`
@@ -107,7 +111,7 @@ router.get('/:patientId/daily-logs', authMiddleware, (req, res) => {
 });
 
 // Add daily log
-router.post('/:patientId/daily-logs', authMiddleware, (req, res) => {
+router.post('/:patientId/daily-logs', authMiddleware, requirePatientAccess, (req, res) => {
   try {
     const database = db.getDB();
     const { mood_score, sleep_hours, anxiety_level, wellbeing_score, notes, date } = req.body;
@@ -139,7 +143,7 @@ router.post('/:patientId/daily-logs', authMiddleware, (req, res) => {
 });
 
 // Get patient's crisis alerts
-router.get('/:patientId/alerts', authMiddleware, (req, res) => {
+router.get('/:patientId/alerts', authMiddleware, requirePatientAccess, (req, res) => {
   try {
     const database = db.getDB();
     const alerts = database.prepare(`
@@ -156,7 +160,7 @@ router.get('/:patientId/alerts', authMiddleware, (req, res) => {
 });
 
 // Add crisis alert
-router.post('/:patientId/alerts', authMiddleware, (req, res) => {
+router.post('/:patientId/alerts', authMiddleware, requirePatientAccess, (req, res) => {
   try {
     const database = db.getDB();
     const { alert_type, severity, description } = req.body;

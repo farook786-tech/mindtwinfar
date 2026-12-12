@@ -20,12 +20,14 @@ router.post('/message', authMiddleware, async (req, res) => {
       });
     }
 
-    // Patients may only chat on their own behalf.
-    if (req.userRole === 'patient' && userId !== req.userId) {
+    // Never trust the body for identity or role: a caller may only chat as
+    // themselves, and the token role wins over a supplied userRole.
+    if (req.userRole !== 'admin' && userId !== req.userId) {
       return res.status(403).json({ success: false, error: 'Access denied' });
     }
+    const effectiveRole = req.userRole === 'admin' ? userRole : (req.userRole || userRole);
 
-    const result = await llm.sendChatMessage(userId, userRole, message, conversationId, context || {});
+    const result = await llm.sendChatMessage(userId, effectiveRole, message, conversationId, context || {});
 
     if (!result.success) {
       return res.status(429).json(result); // 429 Too Many Requests
@@ -48,6 +50,19 @@ router.post('/message', authMiddleware, async (req, res) => {
 router.get('/conversation/:conversationId', authMiddleware, (req, res) => {
   try {
     const { conversationId } = req.params;
+    const ownerId = llm.getConversationOwner(conversationId);
+
+    if (!ownerId) {
+      return res.status(404).json({ success: false, error: 'Conversation not found' });
+    }
+    // Owner, or the owner's assigned therapist, or an admin.
+    const allowed = req.userRole === 'admin'
+      || ownerId === req.userId
+      || (req.userRole === 'therapist' && canAccessPatient(req, ownerId));
+    if (!allowed) {
+      return res.status(403).json({ success: false, error: 'Access denied' });
+    }
+
     const messages = llm.getConversation(conversationId);
 
     res.json({
@@ -72,8 +87,12 @@ router.get('/conversations/:userId', authMiddleware, (req, res) => {
   try {
     const { userId } = req.params;
 
-    // Patients may only list their own conversations.
-    if (req.userRole === 'patient' && userId !== req.userId) {
+    // You may list your own conversations; a therapist may list those of an
+    // assigned patient; an admin may list any.
+    const allowed = req.userRole === 'admin'
+      || userId === req.userId
+      || (req.userRole === 'therapist' && canAccessPatient(req, userId));
+    if (!allowed) {
       return res.status(403).json({ success: false, error: 'Access denied' });
     }
 

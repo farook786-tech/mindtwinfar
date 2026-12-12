@@ -15,6 +15,7 @@ import 'real_time_alerts_center_screen.dart';
 import 'treatment_report_screen.dart';
 import 'engagement_reminder_stats_screen.dart';
 import '../shared/profile_screen.dart';
+import '../../widgets/therapist_nav_rail.dart';
 
 class TherapistDashboardScreen extends StatefulWidget {
   const TherapistDashboardScreen({super.key});
@@ -103,55 +104,141 @@ class _TherapistDashboardScreenState extends State<TherapistDashboardScreen> {
           MaterialPageRoute(builder: (context) => const ProfileScreen()),
         );
         break;
+      case 'treatment':
+        await Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => const TreatmentResponseDashboard(),
+          ),
+        );
+        break;
+      case 'engagement':
+        await Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => const EngagementMonitoringDashboard(),
+          ),
+        );
+        break;
+      case 'inbox':
+        await Navigator.push(
+          context,
+          MaterialPageRoute(builder: (context) => const MessageInboxScreen()),
+        );
+        break;
       case 'logout':
         await _logout();
         break;
     }
   }
 
+  // Bottom-navigation labels are much narrower than the rail's, so the
+  // clinician shell uses short names when the window is phone-sized.
+  static String _barLabel(String railLabel) {
+    switch (railLabel) {
+      case 'Dashboard':
+        return 'Home';
+      case 'Appointments':
+        return 'Visits';
+      case 'Simulator (debug)':
+        return 'Simulator';
+      default:
+        return railLabel;
+    }
+  }
+
+  List<NavigationDestination> get _barDestinations => _destinations.map((d) {
+        final label = d.label;
+        final text = label is Text ? (label.data ?? '') : '';
+        return NavigationDestination(
+          icon: d.icon,
+          selectedIcon: d.selectedIcon,
+          label: _barLabel(text),
+        );
+      }).toList();
+
   @override
   Widget build(BuildContext context) {
+    // Below this width a permanent side rail leaves no room for clinical
+    // content, so the shell switches to bottom navigation + a compact app bar.
+    final isNarrow = MediaQuery.sizeOf(context).width < 760;
+
     return Scaffold(
       appBar: AppBar(
         backgroundColor: AppTheme.cardDark,
-        title: const Text('Therapist Dashboard'),
+        title: Text(isNarrow ? 'Therapist' : 'Therapist Dashboard'),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.dashboard_customize_rounded),
-            tooltip: 'Treatment Response Dashboard',
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (context) => const TreatmentResponseDashboard(),
+          if (!isNarrow) ...[
+            IconButton(
+              icon: const Icon(Icons.dashboard_customize_rounded),
+              tooltip: 'Treatment Response Dashboard',
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const TreatmentResponseDashboard(),
+                ),
               ),
             ),
-          ),
-          IconButton(
-            icon: const Icon(Icons.people_outline_rounded),
-            tooltip: 'Engagement Monitoring',
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (context) => const EngagementMonitoringDashboard(),
+            IconButton(
+              icon: const Icon(Icons.people_outline_rounded),
+              tooltip: 'Engagement Monitoring',
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const EngagementMonitoringDashboard(),
+                ),
               ),
             ),
-          ),
-          IconButton(
-            icon: const Icon(Icons.mail),
-            tooltip: 'Message Inbox',
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (context) => const MessageInboxScreen(),
+            IconButton(
+              icon: const Icon(Icons.mail),
+              tooltip: 'Message Inbox',
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const MessageInboxScreen(),
+                ),
               ),
             ),
-          ),
+          ],
           PopupMenuButton<String>(
             tooltip: 'More actions',
             icon: const Icon(Icons.more_vert_rounded),
             color: AppTheme.cardDark,
             onSelected: _handleQuickAction,
             itemBuilder: (context) => [
+              if (isNarrow) ...[
+                PopupMenuItem<String>(
+                  value: 'treatment',
+                  child: Row(
+                    children: [
+                      Icon(Icons.dashboard_customize_rounded, color: AppColors.ink70, size: 18),
+                      const SizedBox(width: 10),
+                      Text('Treatment Response', style: TextStyle(color: AppColors.ink)),
+                    ],
+                  ),
+                ),
+                PopupMenuItem<String>(
+                  value: 'engagement',
+                  child: Row(
+                    children: [
+                      Icon(Icons.people_outline_rounded, color: AppColors.ink70, size: 18),
+                      const SizedBox(width: 10),
+                      Text('Engagement Monitoring', style: TextStyle(color: AppColors.ink)),
+                    ],
+                  ),
+                ),
+                PopupMenuItem<String>(
+                  value: 'inbox',
+                  child: Row(
+                    children: [
+                      Icon(Icons.mail, color: AppColors.ink70, size: 18),
+                      const SizedBox(width: 10),
+                      Text('Message Inbox', style: TextStyle(color: AppColors.ink)),
+                    ],
+                  ),
+                ),
+                const PopupMenuDivider(),
+              ],
               PopupMenuItem<String>(
                 value: 'invite',
                 child: Row(
@@ -217,72 +304,43 @@ class _TherapistDashboardScreenState extends State<TherapistDashboardScreen> {
           ),
         ],
       ),
-      body: Row(
-        children: [
-          // Navigation Rail for Web/Desktop
-          NavigationRail(
-            selectedIndex: _selectedIndex,
-            onDestinationSelected: (index) {
-              setState(() {
-                _selectedIndex = index;
-              });
-            },
-            backgroundColor: AppTheme.cardDark,
-            indicatorColor: AppTheme.primaryIndigo.withValues(alpha: 0.3),
-            leading: Padding(
-              padding: EdgeInsets.all(16.0),
-              child: Column(
-                children: [
-                  Icon(
-                    Icons.psychology,
-                    size: 40,
-                    color: AppTheme.primaryIndigo,
-                  ),
-                  SizedBox(height: 8),
-                  Text(
-                    'MindTwin',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: AppTheme.primaryIndigo,
-                    ),
-                  ),
-                ],
-              ),
+      bottomNavigationBar: isNarrow
+          ? NavigationBar(
+              selectedIndex: _selectedIndex,
+              onDestinationSelected: (index) {
+                setState(() {
+                  _selectedIndex = index;
+                });
+              },
+              backgroundColor: AppTheme.cardDark,
+              indicatorColor: AppTheme.primaryIndigo.withValues(alpha: 0.3),
+              labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+              destinations: _barDestinations,
+            )
+          : null,
+      body: isNarrow
+          ? SafeArea(child: _tabs[_selectedIndex])
+          : Row(
+              children: [
+                // Adaptive rail: scrolls its destinations on short windows
+                // instead of throwing a "bottom overflowed" error.
+                TherapistNavRail(
+                  selectedIndex: _selectedIndex,
+                  onDestinationSelected: (index) {
+                    setState(() {
+                      _selectedIndex = index;
+                    });
+                  },
+                  destinations: _destinations,
+                  onLogout: _logout,
+                ),
+                const VerticalDivider(thickness: 1, width: 1),
+                // Main Content
+                Expanded(
+                  child: _tabs[_selectedIndex],
+                ),
+              ],
             ),
-            trailing: Padding(
-              padding: const EdgeInsets.only(bottom: 16),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Divider(color: AppColors.ink12, height: 12),
-                  IconButton(
-                    onPressed: _logout,
-                    icon: const Icon(Icons.logout_rounded),
-                    tooltip: 'Logout',
-                    color: Colors.redAccent,
-                  ),
-                  const Text(
-                    'Logout',
-                    style: TextStyle(
-                      color: Colors.redAccent,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            labelType: NavigationRailLabelType.all,
-            destinations: _destinations,
-          ),
-          const VerticalDivider(thickness: 1, width: 1),
-          // Main Content
-          Expanded(
-            child: _tabs[_selectedIndex],
-          ),
-        ],
-      ),
     );
   }
 

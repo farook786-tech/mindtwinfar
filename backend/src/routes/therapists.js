@@ -1,6 +1,6 @@
 const express = require('express');
 const DatabaseService = require('../database/Database');
-const { authMiddleware, requireRole } = require('../middleware/auth');
+const { authMiddleware, requireRole, canAccessPatient } = require('../middleware/auth');
 
 const router = express.Router();
 const db = DatabaseService.getInstance();
@@ -57,7 +57,22 @@ router.get('/dashboard', authMiddleware, requireRole(['therapist']), (req, res) 
 router.put('/alerts/:alertId/resolve', authMiddleware, (req, res) => {
   try {
     const database = db.getDB();
-    
+
+    // Only the patient's assigned therapist (or an admin) may resolve the alert.
+    const alert = database.prepare(`
+      SELECT ca.id, p.user_id AS patient_user_id, p.therapist_id AS patient_therapist_id
+      FROM crisis_alerts ca
+      LEFT JOIN patients p ON ca.patient_id = p.id
+      WHERE ca.id = ?
+    `).get(req.params.alertId);
+
+    if (!alert) {
+      return res.status(404).json({ error: 'Alert not found' });
+    }
+    if (req.userRole !== 'admin' && alert.patient_therapist_id !== req.userId) {
+      return res.status(403).json({ error: 'Only the assigned therapist can resolve this alert' });
+    }
+
     const stmt = database.prepare(`
       UPDATE crisis_alerts 
       SET resolved = 1, resolved_at = CURRENT_TIMESTAMP
@@ -79,6 +94,13 @@ router.post('/interventions', authMiddleware, requireRole(['therapist']), (req, 
     const { patient_id, intervention_type, description } = req.body;
     const { v4: uuidv4 } = require('uuid');
 
+    if (!patient_id || !canAccessPatient(req, patient_id)) {
+      return res.status(403).json({ error: 'Access denied to this patient record' });
+    }
+    if (!intervention_type || typeof intervention_type !== 'string') {
+      return res.status(400).json({ error: 'intervention_type is required' });
+    }
+
     const interventionId = uuidv4();
     const stmt = database.prepare(`
       INSERT INTO interventions 
@@ -86,7 +108,7 @@ router.post('/interventions', authMiddleware, requireRole(['therapist']), (req, 
       VALUES (?, ?, ?, ?, ?)
     `);
 
-    stmt.run(interventionId, patient_id, req.userId, intervention_type, description);
+    stmt.run(interventionId, patient_id, req.userId, intervention_type, description || null);
 
     res.status(201).json({ id: interventionId, message: 'Intervention created' });
   } catch (error) {

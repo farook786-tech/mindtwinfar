@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -6,6 +9,8 @@ import '../../core/widgets/app_card.dart';
 import '../../services/auth_service.dart';
 import '../../services/backend_api_service.dart';
 import '../../services/database_service.dart';
+import '../../services/patient_data_export_service.dart';
+import '../../services/privacy_settings_service.dart';
 import '../../utils/export_storage.dart';
 import '../../widgets/caregiver_consent_section.dart';
 import '../caregiver/caregiver_home_screen.dart';
@@ -22,14 +27,17 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
   late final AuthService _authService;
   late final BackendApiService _backendApiService;
   final TextEditingController _backendUrlController = TextEditingController();
-  
-  bool _hipaaCompliantSharing = true;
-  bool _federatedResearch = false;
-  bool _anonymousDataSharing = true;
-  bool _thirdPartyAnalytics = false;
+
+  bool _privacyLoaded = false;
+  bool _privacySaving = false;
+  PrivacySettings _privacySettings = PrivacySettings.defaults;
+  StreamSubscription<PrivacySettings>? _privacySubscription;
+
   bool _isLoading = false;
+  bool _isDeleting = false;
   bool _isTestingBackend = false;
   bool _isAutoDetectingBackend = false;
+  bool _statusIsError = false;
   String? _statusMessage;
 
   @override
@@ -38,12 +46,14 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
     _dbService = DatabaseService();
     _authService = AuthService();
     _backendApiService = BackendApiService();
-    _loadPrivacySettings();
+    _loadCachedPrivacySettings();
+    _subscribePrivacySettings();
     _loadBackendUrl();
   }
 
   @override
   void dispose() {
+    _privacySubscription?.cancel();
     _backendUrlController.dispose();
     super.dispose();
   }
@@ -67,6 +77,7 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
     setState(() {
       _isTestingBackend = true;
       _statusMessage = null;
+      _statusIsError = false;
     });
 
     await _backendApiService.setManualBaseUrl(raw);
@@ -75,6 +86,7 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
     if (!mounted) return;
     setState(() {
       _isTestingBackend = false;
+      _statusIsError = !ok;
       _statusMessage = ok
           ? 'Cloud backend connected successfully.'
           : 'Could not reach backend. Ensure phone and server are on same Wi-Fi and URL is correct.';
@@ -84,6 +96,7 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
   Future<void> _autoDetectBackendUrl() async {
     setState(() {
       _isAutoDetectingBackend = true;
+      _statusIsError = false;
       _statusMessage = 'Scanning local network for MindTwin backend...';
     });
 
@@ -92,44 +105,143 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
     if (!mounted) return;
     setState(() {
       _isAutoDetectingBackend = false;
+      _statusIsError = detected == null;
       if (detected != null) {
         _backendUrlController.text = detected;
         _statusMessage = 'Backend auto-detected and saved: $detected';
       } else {
-        _statusMessage = 'Auto-detect failed. Enter URL manually (example: http://192.168.1.10:5000).';
+        _statusMessage =
+            'Auto-detect failed. Enter URL manually (example: http://192.168.1.10:5000).';
       }
     });
   }
 
-  Future<void> _loadPrivacySettings() async {
+  Future<void> _loadCachedPrivacySettings() async {
     final userId = _authService.currentUserId;
-    if (userId == null) return;
+    if (userId == null) {
+      if (mounted) setState(() => _privacyLoaded = true);
+      return;
+    }
 
     final prefs = await SharedPreferences.getInstance();
     if (!mounted) return;
 
     setState(() {
-      _hipaaCompliantSharing = prefs.getBool('privacy_${userId}_hipaa') ?? true;
-      _federatedResearch = prefs.getBool('privacy_${userId}_federated') ?? false;
-      _anonymousDataSharing = prefs.getBool('privacy_${userId}_anonymous') ?? true;
-      _thirdPartyAnalytics = prefs.getBool('privacy_${userId}_analytics') ?? false;
+      _privacySettings = PrivacySettings(
+        hipaaCompliantSharing: prefs.getBool('privacy_${userId}_hipaa') ?? true,
+        federatedResearch:
+            prefs.getBool('privacy_${userId}_federated') ?? false,
+        anonymousDataSharing:
+            prefs.getBool('privacy_${userId}_anonymous') ?? true,
+        thirdPartyAnalytics:
+            prefs.getBool('privacy_${userId}_analytics') ?? false,
+      );
+      _privacyLoaded = true;
     });
   }
 
-  Future<void> _savePrivacySettings() async {
+  /// Preferences are stored on the account (users/{uid}.settings.privacy), so
+  /// a change on one device appears on every signed-in device in real time.
+  void _subscribePrivacySettings() {
     final userId = _authService.currentUserId;
     if (userId == null) return;
 
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('privacy_${userId}_hipaa', _hipaaCompliantSharing);
-    await prefs.setBool('privacy_${userId}_federated', _federatedResearch);
-    await prefs.setBool('privacy_${userId}_anonymous', _anonymousDataSharing);
-    await prefs.setBool('privacy_${userId}_analytics', _thirdPartyAnalytics);
+    _privacySubscription?.cancel();
+    _privacySubscription =
+        PrivacySettingsService.instance.streamFor(userId).listen(
+      (settings) {
+        if (!mounted) return;
+        setState(() {
+          _privacySettings = settings;
+          _privacyLoaded = true;
+        });
+        unawaited(_cachePrivacySettings(userId, settings));
+      },
+      onError: (Object error) {
+        // Keep the cached values; the switch still reflects the last choice
+        // this account made on this device.
+        debugPrint('[Ethics] privacy stream error: $error');
+      },
+    );
+  }
 
-    if (!mounted) return;
+  Future<void> _cachePrivacySettings(
+      String userId, PrivacySettings settings) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(
+          'privacy_${userId}_hipaa', settings.hipaaCompliantSharing);
+      await prefs.setBool(
+          'privacy_${userId}_federated', settings.federatedResearch);
+      await prefs.setBool(
+          'privacy_${userId}_anonymous', settings.anonymousDataSharing);
+      await prefs.setBool(
+          'privacy_${userId}_analytics', settings.thirdPartyAnalytics);
+    } catch (error) {
+      debugPrint('[Ethics] privacy cache failed: $error');
+    }
+  }
+
+  Future<void> _updatePrivacy(
+    PrivacySettings next, {
+    required String successMessage,
+  }) async {
+    final userId = _authService.currentUserId;
+    if (userId == null) return;
+    if (_privacySaving) return;
+
+    final previous = _privacySettings;
     setState(() {
-      _statusMessage = 'Preferences saved. Sharing rules are now active for this account.';
+      _privacySettings = next;
+      _privacySaving = true;
+      _statusMessage = null;
+      _statusIsError = false;
     });
+    unawaited(_cachePrivacySettings(userId, next));
+
+    final write = PrivacySettingsService.instance.save(userId, next);
+    try {
+      await write.timeout(const Duration(seconds: 8));
+      if (!mounted) return;
+      setState(() {
+        _privacySaving = false;
+        _statusMessage = successMessage;
+        _statusIsError = false;
+      });
+    } on TimeoutException {
+      // Firestore keeps the write queued and syncs when connectivity returns.
+      unawaited(write.catchError((Object error) =>
+          debugPrint('[Ethics] queued privacy write: $error')));
+      if (!mounted) return;
+      setState(() {
+        _privacySaving = false;
+        _statusMessage =
+            'Saved on this device. It will sync to your account when you are back online.';
+        _statusIsError = false;
+      });
+    } catch (error) {
+      debugPrint('[Ethics] privacy write failed: $error');
+      if (!mounted) return;
+      setState(() {
+        _privacySettings = previous;
+        _privacySaving = false;
+        _statusMessage = null;
+        _statusIsError = true;
+      });
+      _showSnack(
+        'Could not save this preference. Check your connection and try again.',
+        isError: true,
+      );
+    }
+  }
+
+  void _showSnack(String message, {bool isError = false}) {
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: isError ? AppTheme.riskRed : null,
+      ),
+    );
   }
 
   @override
@@ -187,6 +299,15 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
               'Data Sharing Preferences',
               style: Theme.of(context).textTheme.titleLarge,
             ),
+            const SizedBox(height: 4),
+            Text(
+              'Saved to your account and applied on every device in real time.',
+              style: TextStyle(color: AppColors.ink60, fontSize: 12),
+            ),
+            if (!_privacyLoaded || _privacySaving) ...[
+              const SizedBox(height: 10),
+              const LinearProgressIndicator(minHeight: 2),
+            ],
             const SizedBox(height: 16),
 
             const CaregiverConsentSection(),
@@ -196,7 +317,8 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
               child: OutlinedButton.icon(
                 onPressed: () => Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (_) => const CaregiverHomeScreen()),
+                  MaterialPageRoute(
+                      builder: (_) => const CaregiverHomeScreen()),
                 ),
                 icon: const Icon(Icons.family_restroom_rounded),
                 label: const Text('Open Caregiver Companion View'),
@@ -208,11 +330,11 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
             _buildControlCard(
               title: 'HIPAA-Compliant Sharing',
               description: 'Share data with your care team following HIPAA',
-              value: _hipaaCompliantSharing,
-              onChanged: (value) {
-                setState(() => _hipaaCompliantSharing = value);
-                _savePrivacySettings();
-              },
+              value: _privacySettings.hipaaCompliantSharing,
+              onChanged: (value) => _updatePrivacy(
+                _privacySettings.copyWith(hipaaCompliantSharing: value),
+                successMessage: 'HIPAA-compliant sharing preference saved.',
+              ),
               icon: Icons.health_and_safety,
               recommended: true,
             ),
@@ -222,11 +344,11 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
             _buildControlCard(
               title: 'Federated Research',
               description: 'Help improve AI while keeping data private',
-              value: _federatedResearch,
-              onChanged: (value) {
-                setState(() => _federatedResearch = value);
-                _savePrivacySettings();
-              },
+              value: _privacySettings.federatedResearch,
+              onChanged: (value) => _updatePrivacy(
+                _privacySettings.copyWith(federatedResearch: value),
+                successMessage: 'Federated research preference saved.',
+              ),
               icon: Icons.science,
               recommended: false,
             ),
@@ -236,11 +358,11 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
             _buildControlCard(
               title: 'Anonymous Sharing',
               description: 'Share fully anonymized insights for research',
-              value: _anonymousDataSharing,
-              onChanged: (value) {
-                setState(() => _anonymousDataSharing = value);
-                _savePrivacySettings();
-              },
+              value: _privacySettings.anonymousDataSharing,
+              onChanged: (value) => _updatePrivacy(
+                _privacySettings.copyWith(anonymousDataSharing: value),
+                successMessage: 'Anonymous sharing preference saved.',
+              ),
               icon: Icons.cloud_upload,
               recommended: false,
             ),
@@ -250,11 +372,11 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
             _buildControlCard(
               title: 'Third-Party Analytics',
               description: 'Allow usage data collection for app improvement',
-              value: _thirdPartyAnalytics,
-              onChanged: (value) {
-                setState(() => _thirdPartyAnalytics = value);
-                _savePrivacySettings();
-              },
+              value: _privacySettings.thirdPartyAnalytics,
+              onChanged: (value) => _updatePrivacy(
+                _privacySettings.copyWith(thirdPartyAnalytics: value),
+                successMessage: 'Analytics preference saved.',
+              ),
               icon: Icons.analytics,
               recommended: false,
             ),
@@ -265,13 +387,22 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
                 margin: const EdgeInsets.only(bottom: 16),
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: AppTheme.safeGreen.withValues(alpha: 0.12),
-                  border: Border.all(color: AppTheme.safeGreen.withValues(alpha: 0.35)),
+                  color:
+                      (_statusIsError ? AppTheme.riskRed : AppTheme.safeGreen)
+                          .withValues(alpha: 0.12),
+                  border: Border.all(
+                    color:
+                        (_statusIsError ? AppTheme.riskRed : AppTheme.safeGreen)
+                            .withValues(alpha: 0.35),
+                  ),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
                   _statusMessage!,
-                  style: TextStyle(color: AppColors.ink, fontSize: 12),
+                  style: TextStyle(
+                    color: _statusIsError ? AppTheme.riskRed : AppColors.ink,
+                    fontSize: 12,
+                  ),
                 ),
               ),
 
@@ -297,7 +428,8 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton.icon(
-                      onPressed: _isTestingBackend ? null : _saveAndTestBackendUrl,
+                      onPressed:
+                          _isTestingBackend ? null : _saveAndTestBackendUrl,
                       icon: _isTestingBackend
                           ? const SizedBox(
                               width: 14,
@@ -305,14 +437,18 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
                           : const Icon(Icons.cloud_done),
-                      label: Text(_isTestingBackend ? 'Testing...' : 'Save & Test Connection'),
+                      label: Text(_isTestingBackend
+                          ? 'Testing...'
+                          : 'Save & Test Connection'),
                     ),
                   ),
                   const SizedBox(height: 8),
                   SizedBox(
                     width: double.infinity,
                     child: OutlinedButton.icon(
-                      onPressed: _isAutoDetectingBackend ? null : _autoDetectBackendUrl,
+                      onPressed: _isAutoDetectingBackend
+                          ? null
+                          : _autoDetectBackendUrl,
                       icon: _isAutoDetectingBackend
                           ? const SizedBox(
                               width: 14,
@@ -367,7 +503,7 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
               description: 'Permanently remove all your data',
               onPressed: _deleteData,
               color: AppTheme.riskRed,
-              isLoading: false,
+              isLoading: _isDeleting,
             ),
             const SizedBox(height: 32),
           ],
@@ -449,7 +585,7 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
           const SizedBox(width: 16),
           Switch(
             value: value,
-            onChanged: onChanged,
+            onChanged: (!_privacyLoaded || _privacySaving) ? null : onChanged,
             activeThumbColor: AppTheme.primaryIndigo,
           ),
         ],
@@ -534,169 +670,327 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
   }
 
   Future<void> _downloadTotalDataPdf() async {
-    setState(() => _isLoading = true);
+    if (_isLoading || _isDeleting) return;
+    setState(() {
+      _isLoading = true;
+      _statusMessage = null;
+      _statusIsError = false;
+    });
 
     try {
       final userId = _authService.currentUserId;
-      if (userId == null) throw Exception('Not authenticated');
+      if (userId == null) throw StateError('Please sign in again.');
 
-      final logs = await _dbService.getDailyLogs(userId);
-      final journals = await _dbService.getVoiceJournals(userId);
-      final alerts = await _dbService.getCrisisAlerts(userId);
-
+      // Firestore is the authoritative copy, so this works on web as well as
+      // on mobile (the local SQLite database is not available on web).
+      final data = await PatientDataExportService.instance.collect(userId);
+      final profile = data.profile ?? const <String, dynamic>{};
       final pdf = pw.Document();
       final generatedAt = DateTime.now();
+
+      pw.Widget heading(String text) => pw.Text(
+            text,
+            style: pw.TextStyle(fontSize: 15, fontWeight: pw.FontWeight.bold),
+          );
+      pw.Widget item(String text) => pw.Padding(
+            padding: const pw.EdgeInsets.only(bottom: 4),
+            child: pw.Text(text, style: const pw.TextStyle(fontSize: 10)),
+          );
+
+      String valueOf(Object? raw) {
+        final text = raw?.toString().trim() ?? '';
+        return text.isEmpty || text == 'null' ? '-' : text;
+      }
+
+      String shorten(Object? raw, [int max = 220]) {
+        final text = valueOf(raw).replaceAll('\n', ' ');
+        return text.length <= max ? text : '${text.substring(0, max)}...';
+      }
+
+      String onOff(bool enabled) => enabled ? 'On' : 'Off';
+
+      String number(Object? raw) {
+        if (raw is num) {
+          return raw == raw.roundToDouble()
+              ? raw.toInt().toString()
+              : raw.toStringAsFixed(1);
+        }
+        return valueOf(raw);
+      }
 
       pdf.addPage(
         pw.MultiPage(
           build: (context) => [
             pw.Header(
               level: 0,
-              child: pw.Text('MindTwin Patient Data Export', style: const pw.TextStyle(fontSize: 22)),
+              child: pw.Text('MindTwin Patient Data Export',
+                  style: const pw.TextStyle(fontSize: 22)),
             ),
             pw.Text('Generated: ${generatedAt.toIso8601String()}'),
             pw.Text('User ID: $userId'),
-            pw.SizedBox(height: 10),
-            pw.Text('Summary', style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold)),
-            pw.Bullet(text: 'Daily Logs: ${logs.length}'),
-            pw.Bullet(text: 'Voice Journals: ${journals.length}'),
-            pw.Bullet(text: 'Crisis Alerts: ${alerts.length}'),
+            pw.Text('Name: ${valueOf(profile['name'])}'),
+            pw.Text('Email: ${valueOf(profile['email'])}'),
+            pw.SizedBox(height: 12),
+            heading('Your privacy choices'),
+            item('HIPAA-compliant sharing: '
+                '${onOff(_privacySettings.hipaaCompliantSharing)}'),
+            item('Federated research: '
+                '${onOff(_privacySettings.federatedResearch)}'),
+            item('Anonymous sharing: '
+                '${onOff(_privacySettings.anonymousDataSharing)}'),
+            item('Third-party analytics: '
+                '${onOff(_privacySettings.thirdPartyAnalytics)}'),
             pw.SizedBox(height: 16),
-            pw.Text('Daily Logs', style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold)),
-            if (logs.isEmpty)
-              pw.Text('No daily logs found.')
-            else
-              ...logs.take(200).map(
-                (log) => pw.Padding(
-                  padding: const pw.EdgeInsets.only(bottom: 6),
-                  child: pw.Text(
-                    '${log.date}: mood ${log.moodScore?.toStringAsFixed(1) ?? '—'}, anxiety ${log.anxietyLevel?.toStringAsFixed(1) ?? '—'}, sleep ${log.sleepHours != null ? '${log.sleepHours!.toStringAsFixed(1)}h' : '—'}, wellbeing ${log.wellbeingScore?.toStringAsFixed(1) ?? '—'}',
-                  ),
-                ),
-              ),
+            heading('Summary'),
+            pw.Bullet(text: 'Daily check-ins: ${data.dailyLogs.length}'),
+            pw.Bullet(text: 'Assessments: ${data.assessments.length}'),
+            pw.Bullet(text: 'Crisis alerts: ${data.crisisEvents.length}'),
+            pw.Bullet(text: 'Journal entries: ${data.journalEntries.length}'),
+            pw.Bullet(text: 'Vitals readings: ${data.vitals.length}'),
+            pw.Bullet(text: 'Medications: ${data.medications.length}'),
+            pw.Bullet(text: 'Medication logs: ${data.medicationLogs.length}'),
+            pw.Bullet(text: 'Appointments: ${data.appointments.length}'),
+            pw.Bullet(text: 'Caregiver links: ${data.caregiverLinks.length}'),
+            if (data.warnings.isNotEmpty) ...[
+              pw.SizedBox(height: 12),
+              heading('Sections that could not be loaded'),
+              ...data.warnings.map(item),
+            ],
             pw.SizedBox(height: 16),
-            pw.Text('Voice Journals', style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold)),
-            if (journals.isEmpty)
-              pw.Text('No voice journals found.')
+            heading('Daily check-ins'),
+            if (data.dailyLogs.isEmpty)
+              pw.Text('No daily check-ins found.')
             else
-              ...journals.take(200).map(
-                (entry) => pw.Padding(
-                  padding: const pw.EdgeInsets.only(bottom: 6),
-                  child: pw.Text(
-                    '${entry['date'] ?? entry['timestamp'] ?? 'Unknown date'}: duration ${entry['duration'] ?? '-'} sec, sentiment ${entry['sentimentScore'] ?? '-'}',
+              ...data.dailyLogs.take(200).map(
+                    (log) => item(
+                      '${PatientDataExportService.dateLabel(log['timestamp'] ?? log['clientCreatedAt'])} | '
+                      'Mood: ${valueOf(log['mood'] ?? log['moodScore'])} | '
+                      'Sleep: ${valueOf(log['sleep'] ?? log['sleepHours'])} | '
+                      'Energy: ${valueOf(log['energy'] ?? log['energyScore'])} | '
+                      'Wellbeing: ${valueOf(log['wellbeingScore'])} | '
+                      'Risk: ${valueOf(log['riskScore'])} | '
+                      'Note: ${shorten(log['optionalNote'], 160)}',
+                    ),
                   ),
-                ),
-              ),
             pw.SizedBox(height: 16),
-            pw.Text('Crisis Alerts', style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold)),
-            if (alerts.isEmpty)
-              pw.Text('No crisis alerts found.')
+            heading('Assessments'),
+            if (data.assessments.isEmpty)
+              pw.Text('No assessments found.')
             else
-              ...alerts.take(200).map(
-                (alert) => pw.Padding(
-                  padding: const pw.EdgeInsets.only(bottom: 6),
-                  child: pw.Text(
-                    '${alert.timestamp.toIso8601String()}: ${alert.severity.toUpperCase()} - ${alert.reason} (${alert.status})',
+              ...data.assessments.take(200).map(
+                    (entry) => item(
+                      '${PatientDataExportService.dateLabel(entry['timestamp'] ?? entry['createdAt'])} | '
+                      'Type: ${valueOf(entry['type'])} | '
+                      'PHQ-9: ${valueOf(entry['phq9Score'] ?? entry['totalScore'])} | '
+                      'GAD-7: ${valueOf(entry['gad7Score'])} | '
+                      'Severity: ${valueOf(entry['severity'])}',
+                    ),
                   ),
-                ),
-              ),
+            pw.SizedBox(height: 16),
+            heading('Crisis alerts and safety events'),
+            if (data.crisisEvents.isEmpty)
+              pw.Text('No crisis events found.')
+            else
+              ...data.crisisEvents.take(200).map(
+                    (event) => item(
+                      '${PatientDataExportService.dateLabel(event['timestamp'] ?? event['createdAt'])} | '
+                      '${valueOf(event['severity']).toUpperCase()} | '
+                      '${valueOf(event['eventType'])} | '
+                      '${shorten(event['title'], 120)} | '
+                      'Acknowledged: ${event['acknowledged'] == true ? 'Yes' : 'No'}',
+                    ),
+                  ),
+            pw.SizedBox(height: 16),
+            heading('Journal entries'),
+            if (data.journalEntries.isEmpty)
+              pw.Text('No journal entries found.')
+            else
+              ...data.journalEntries.take(200).map(
+                    (entry) => item(
+                      '${PatientDataExportService.dateLabel(entry['createdAt'] ?? entry['timestamp'])} | '
+                      '${valueOf(entry['source'])} | '
+                      '${shorten(entry['text'], 300)}',
+                    ),
+                  ),
+            pw.SizedBox(height: 16),
+            heading('Vitals'),
+            if (data.vitals.isEmpty)
+              pw.Text('No vitals recorded.')
+            else
+              ...data.vitals.take(400).map(
+                    (vital) => item(
+                      '${PatientDataExportService.dateLabel(vital['measuredAt'])} | '
+                      '${valueOf(vital['type'])}: ${number(vital['value'])} '
+                      '${valueOf(vital['unit']) == '-' ? '' : valueOf(vital['unit'])} '
+                      '(${valueOf(vital['source'])})',
+                    ),
+                  ),
+            pw.SizedBox(height: 16),
+            heading('Medications'),
+            if (data.medications.isEmpty)
+              pw.Text('No medications found.')
+            else
+              ...data.medications.take(200).map(
+                    (med) => item(
+                      '${valueOf(med['name'])} ${valueOf(med['dosage'])} | '
+                      'Schedule: ${valueOf(med['schedule'])} | '
+                      'Active: ${med['active'] == true ? 'Yes' : 'No'}',
+                    ),
+                  ),
+            pw.SizedBox(height: 16),
+            heading('Medication adherence'),
+            if (data.medicationLogs.isEmpty)
+              pw.Text('No medication logs found.')
+            else
+              ...data.medicationLogs.take(400).map(
+                    (log) => item(
+                      '${PatientDataExportService.dateLabel(log['loggedAt'])} | '
+                      '${valueOf(log['medicationName'])} | '
+                      '${valueOf(log['status'])}',
+                    ),
+                  ),
+            pw.SizedBox(height: 16),
+            heading('Appointments'),
+            if (data.appointments.isEmpty)
+              pw.Text('No appointments found.')
+            else
+              ...data.appointments.take(200).map(
+                    (appointment) => item(
+                      '${PatientDataExportService.dateLabel(appointment['scheduledAt'])} | '
+                      '${valueOf(appointment['type'])} | '
+                      'Status: ${valueOf(appointment['status'])} | '
+                      'Clinician: ${valueOf(appointment['therapistName'])}',
+                    ),
+                  ),
+            pw.SizedBox(height: 16),
+            heading('Caregiver access'),
+            if (data.caregiverLinks.isEmpty)
+              pw.Text('No caregiver links found.')
+            else
+              ...data.caregiverLinks.take(50).map(
+                    (link) => item(
+                      '${valueOf(link['caregiverEmail'])} | '
+                      'Status: ${valueOf(link['status'])} | '
+                      'Crisis alerts: ${_consentLabel(link, 'shareCrisisAlerts')} | '
+                      'Wellness: ${_consentLabel(link, 'shareWellnessStatus')} | '
+                      'Medications: ${_consentLabel(link, 'shareMedications')}',
+                    ),
+                  ),
           ],
         ),
       );
-      
-      // Save the export (documents dir on native, browser download on web)
+
+      // Native: documents directory. Web: browser download.
       final timestamp = DateTime.now().millisecondsSinceEpoch;
       final fileName = 'mindtwin_total_data_$timestamp.pdf';
       final savedPath = await saveExportFile(fileName, await pdf.save());
 
-      // Save export date to database
-      await _dbService.setDataExportDate(userId);
-
-      if (mounted) {
-        setState(() => _isLoading = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('✅ PDF downloaded: $savedPath'),
-            backgroundColor: AppTheme.safeGreen,
-            duration: const Duration(seconds: 4),
-          ),
-        );
-      }
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _statusIsError = false;
+        _statusMessage = 'Export ready: $savedPath';
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+              'Data exported (${data.recordCount} records). Saved as $savedPath'),
+          backgroundColor: AppTheme.safeGreen,
+          duration: const Duration(seconds: 5),
+        ),
+      );
     } catch (e) {
-      if (mounted) {
-        setState(() => _isLoading = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('❌ PDF export error: $e'),
-            backgroundColor: AppTheme.riskRed,
-          ),
-        );
-      }
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _statusIsError = true;
+        _statusMessage = 'Export failed. Please try again.';
+      });
+      _showSnack('Could not create the PDF: $e', isError: true);
     }
   }
 
+  static String _consentLabel(Map<String, dynamic> link, String permissionKey) {
+    final consent = link['consent'];
+    if (consent is! Map) return 'Off';
+    return consent[permissionKey] == true ? 'On' : 'Off';
+  }
+
   Future<void> _deleteData() async {
-    // Show confirmation dialog
+    if (_isDeleting || _isLoading) return;
+
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppTheme.cardDark,
-        title: Text(
-          '⚠️ Delete All Data?',
-          style: TextStyle(color: AppColors.ink),
-        ),
-        content: Text(
-          'This will permanently delete all your data. This action cannot be undone.',
-          style: TextStyle(color: AppColors.ink70),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete', style: TextStyle(color: Color(0xFFef4444))),
-          ),
-        ],
-      ),
+      builder: (_) => const _DeleteAllDataDialog(),
     );
+    if (confirmed != true || !mounted) return;
 
-    if (confirmed != true) return;
+    setState(() {
+      _isDeleting = true;
+      _statusMessage = null;
+      _statusIsError = false;
+    });
 
     try {
-      setState(() => _isLoading = true);
-      
       final userId = _authService.currentUserId;
-      if (userId == null) throw Exception('Not authenticated');
+      if (userId == null) throw StateError('Please sign in again.');
 
-      // Delete only current user data
-      await _dbService.deleteUserData(userId);
-      await _dbService.setDataDeleteDate(userId);
-      
-      // Logout
-      await _authService.logout();
+      // The backend deletes the Firestore records, the clinic SQLite rows and
+      // the Firebase Auth account. It intentionally fails closed: if the
+      // server cannot complete the deletion we do not pretend it succeeded.
+      final error = await _backendApiService.deleteMyAccount();
+      if (error != null) {
+        if (!mounted) return;
+        setState(() {
+          _isDeleting = false;
+          _statusIsError = true;
+          _statusMessage = error;
+        });
+        _showSnack(error, isError: true);
+        return;
+      }
+
+      // Remove the on-device SQLite copy as well (mobile only).
+      try {
+        if (!kIsWeb) await _dbService.deleteUserData(userId);
+      } catch (e) {
+        debugPrint('[Ethics] local data cleanup failed: $e');
+      }
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final privacyKeys = prefs
+            .getKeys()
+            .where((key) => key.startsWith('privacy_'))
+            .toList(growable: false);
+        for (final key in privacyKeys) {
+          await prefs.remove(key);
+        }
+      } catch (e) {
+        debugPrint('[Ethics] privacy cache cleanup failed: $e');
+      }
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
           const SnackBar(
-            content: Text('🗑️ All data deleted. Goodbye!'),
+            content: Text('All data deleted. Signing you out...'),
             backgroundColor: Color(0xFFef4444),
           ),
         );
-        
-        Future.delayed(const Duration(seconds: 2), () {
-          if (!mounted) return;
-          Navigator.of(context).pushNamedAndRemoveUntil('/auth', (route) => false);
-        });
+      }
+      await _authService.logout();
+
+      if (mounted) {
+        Navigator.of(context)
+            .pushNamedAndRemoveUntil('/auth', (route) => false);
       }
     } catch (e) {
-      if (mounted) {
-        setState(() => _isLoading = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e')),
-        );
-      }
+      if (!mounted) return;
+      setState(() {
+        _isDeleting = false;
+        _statusIsError = true;
+        _statusMessage = 'Deletion failed. Please try again.';
+      });
+      _showSnack('Could not delete your data: $e', isError: true);
     }
   }
 
@@ -752,6 +1046,68 @@ Contact: privacy@mindtwin.ai''',
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Requires the patient to type DELETE, so a stray tap cannot erase a record.
+class _DeleteAllDataDialog extends StatefulWidget {
+  const _DeleteAllDataDialog();
+
+  @override
+  State<_DeleteAllDataDialog> createState() => _DeleteAllDataDialogState();
+}
+
+class _DeleteAllDataDialogState extends State<_DeleteAllDataDialog> {
+  final TextEditingController _controller = TextEditingController();
+
+  bool get _canDelete => _controller.text.trim().toUpperCase() == 'DELETE';
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: AppTheme.cardDark,
+      title: const Text('Permanently delete all data?'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'This removes your profile, check-ins, assessments, journals, '
+            'medications, appointments, caregiver links, push tokens and '
+            'sign-in account from MindTwin. This cannot be undone.',
+            style: TextStyle(color: AppColors.ink70, fontSize: 13),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            textCapitalization: TextCapitalization.characters,
+            onChanged: (_) => setState(() {}),
+            decoration: const InputDecoration(
+              labelText: 'Type DELETE to confirm',
+              hintText: 'DELETE',
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Keep my data'),
+        ),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(backgroundColor: AppTheme.riskRed),
+          onPressed: _canDelete ? () => Navigator.pop(context, true) : null,
+          child: const Text('Delete everything'),
+        ),
+      ],
     );
   }
 }

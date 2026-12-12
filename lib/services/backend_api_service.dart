@@ -1,4 +1,4 @@
-﻿import 'dart:convert';
+import 'dart:convert';
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
@@ -12,8 +12,9 @@ import 'token_service.dart';
 class BackendApiService {
   static const String _baseUrl =
       String.fromEnvironment('MINDTWIN_API_BASE_URL', defaultValue: '');
-  static const String _clinicCode =
-      String.fromEnvironment('MINDTWIN_CLINIC_CODE', defaultValue: 'DEMO_CLINIC_001');
+  static const String _clinicCode = String.fromEnvironment(
+      'MINDTWIN_CLINIC_CODE',
+      defaultValue: 'DEMO_CLINIC_001');
   static const String _manualBaseUrlKey = 'backend_base_url_manual';
 
   static const FlutterSecureStorage _secureStorage = FlutterSecureStorage();
@@ -157,7 +158,8 @@ class BackendApiService {
             final octets = addr.address.split('.');
             if (octets.length == 4) {
               // Directed /24 broadcast; some routers drop 255.255.255.255.
-              targets.add(InternetAddress('${octets[0]}.${octets[1]}.${octets[2]}.255'));
+              targets.add(InternetAddress(
+                  '${octets[0]}.${octets[1]}.${octets[2]}.255'));
             }
           }
         }
@@ -211,7 +213,10 @@ class BackendApiService {
     }
 
     // Emulator host alias and same-device backends (desktop builds, adb reverse).
-    for (final candidate in ['http://10.0.2.2:$port', 'http://127.0.0.1:$port']) {
+    for (final candidate in [
+      'http://10.0.2.2:$port',
+      'http://127.0.0.1:$port'
+    ]) {
       if (await _probeHealth(candidate)) {
         _cacheResolved(candidate);
         return candidate;
@@ -239,18 +244,20 @@ class BackendApiService {
   Future<String?> _resolveBaseUrl() {
     final cached = _resolvedBaseUrl;
     final at = _resolvedAt;
-    if (cached != null && at != null &&
+    if (cached != null &&
+        at != null &&
         DateTime.now().difference(at) < _revalidateAfter) {
       return Future.value(cached);
     }
     final failedAt = _lastFailedResolutionAt;
-    if (cached == null && failedAt != null &&
+    if (cached == null &&
+        failedAt != null &&
         DateTime.now().difference(failedAt) < _failureBackoff) {
       return Future.value(null);
     }
     // Concurrent callers share one resolution instead of each probing.
-    return _inflightResolution ??=
-        _resolveBaseUrlUncached().whenComplete(() => _inflightResolution = null);
+    return _inflightResolution ??= _resolveBaseUrlUncached()
+        .whenComplete(() => _inflightResolution = null);
   }
 
   Future<String?> _resolveBaseUrlUncached() async {
@@ -271,7 +278,8 @@ class BackendApiService {
     }
 
     // 3. URL baked in at build time (--dart-define=MINDTWIN_API_BASE_URL=...).
-    if (_baseUrl.isNotEmpty && await _probeHealth(_normalizeBaseUrl(_baseUrl))) {
+    if (_baseUrl.isNotEmpty &&
+        await _probeHealth(_normalizeBaseUrl(_baseUrl))) {
       final url = _normalizeBaseUrl(_baseUrl);
       _cacheResolved(url);
       return url;
@@ -304,7 +312,8 @@ class BackendApiService {
     }
 
     _lastFailedResolutionAt = DateTime.now();
-    debugPrint('MindTwin backend not reachable (manual, build-time, LAN discovery, local all failed).');
+    debugPrint(
+        'MindTwin backend not reachable (manual, build-time, LAN discovery, local all failed).');
     return null;
   }
 
@@ -420,8 +429,6 @@ class BackendApiService {
     }
   }
 
-
-
   Future<bool> sendMessage(Map<String, dynamic> payload) async {
     final baseUrl = await _resolveBaseUrl();
     if (baseUrl == null) return false;
@@ -450,7 +457,8 @@ class BackendApiService {
     try {
       final headers = await _getHeaders();
       final response = await http.get(
-        Uri.parse('$baseUrl/api/sync/public/chat/messages?clinicCode=$_clinicCode&userA=$userA&userB=$userB'),
+        Uri.parse(
+            '$baseUrl/api/sync/public/chat/messages?clinicCode=$_clinicCode&userA=$userA&userB=$userB'),
         headers: headers,
       );
       if (response.statusCode >= 200 && response.statusCode < 300) {
@@ -533,6 +541,46 @@ class BackendApiService {
     }
   }
 
+  /// Permanently deletes the signed-in user's account and server-side data.
+  ///
+  /// Returns `null` on success, otherwise a message safe to show the patient.
+  /// The request is idempotent and requires an explicit confirmation token on
+  /// the server, so an accidental tap cannot erase a record.
+  Future<String?> deleteMyAccount() async {
+    final baseUrl = await _resolveBaseUrl();
+    if (baseUrl == null) {
+      return 'The clinic server is not reachable, so your data was not deleted. '
+          'Connect to the internet and try again.';
+    }
+    try {
+      final headers = await _getHeaders();
+      final response = await http
+          .delete(
+            Uri.parse('$baseUrl/api/users/me'),
+            headers: {...headers, 'Content-Type': 'application/json'},
+            body: jsonEncode({'confirm': 'DELETE'}),
+          )
+          .timeout(const Duration(seconds: 45));
+      if (response.statusCode >= 200 && response.statusCode < 300) return null;
+
+      var message =
+          'Deletion failed (HTTP ${response.statusCode}). Please try again.';
+      try {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map && decoded['error'] is String) {
+          message = decoded['error'] as String;
+        }
+      } catch (_) {
+        // Keep the status-code message.
+      }
+      return message;
+    } on TimeoutException {
+      return 'The server did not confirm deletion. Please retry; nothing was removed.';
+    } catch (_) {
+      return 'Could not reach the clinic server, so your data was not deleted.';
+    }
+  }
+
   Future<bool> bookSharedAppointment(Map<String, dynamic> payload) async {
     final baseUrl = await _resolveBaseUrl();
     if (baseUrl == null) return false;
@@ -553,13 +601,15 @@ class BackendApiService {
     }
   }
 
-  Future<List<Map<String, dynamic>>> fetchSharedAppointments({String? patientExternalId}) async {
+  Future<List<Map<String, dynamic>>> fetchSharedAppointments(
+      {String? patientExternalId}) async {
     final baseUrl = await _resolveBaseUrl();
     if (baseUrl == null) return const [];
     try {
       final headers = await _getHeaders();
       final uri = patientExternalId == null || patientExternalId.isEmpty
-          ? Uri.parse('$baseUrl/api/sync/public/appointments?clinicCode=$_clinicCode')
+          ? Uri.parse(
+              '$baseUrl/api/sync/public/appointments?clinicCode=$_clinicCode')
           : Uri.parse(
               '$baseUrl/api/sync/public/appointments?clinicCode=$_clinicCode&patientExternalId=$patientExternalId',
             );
@@ -571,7 +621,8 @@ class BackendApiService {
 
       if (response.statusCode >= 200 && response.statusCode < 300) {
         final decoded = jsonDecode(response.body);
-        if (decoded is Map<String, dynamic> && decoded['appointments'] is List) {
+        if (decoded is Map<String, dynamic> &&
+            decoded['appointments'] is List) {
           return (decoded['appointments'] as List)
               .whereType<Map>()
               .map((e) => e.map((k, v) => MapEntry(k.toString(), v)))
@@ -606,13 +657,15 @@ class BackendApiService {
     }
   }
 
-  Future<List<Map<String, dynamic>>> fetchSharedTreatmentPlans({String? patientExternalId}) async {
+  Future<List<Map<String, dynamic>>> fetchSharedTreatmentPlans(
+      {String? patientExternalId}) async {
     final baseUrl = await _resolveBaseUrl();
     if (baseUrl == null) return const [];
     try {
       final headers = await _getHeaders();
       final uri = patientExternalId == null || patientExternalId.isEmpty
-          ? Uri.parse('$baseUrl/api/sync/public/treatment-plans?clinicCode=$_clinicCode')
+          ? Uri.parse(
+              '$baseUrl/api/sync/public/treatment-plans?clinicCode=$_clinicCode')
           : Uri.parse(
               '$baseUrl/api/sync/public/treatment-plans?clinicCode=$_clinicCode&patientExternalId=$patientExternalId',
             );
@@ -741,8 +794,6 @@ class BackendApiService {
 
   // Clinical Assessment Methods
 
-
-
   Future<Map<String, dynamic>> getTreatmentSummary(String patientId) async {
     final baseUrl = await _resolveBaseUrl();
     if (baseUrl == null) return {};
@@ -782,10 +833,6 @@ class BackendApiService {
       return {};
     }
   }
-
-
-
-
 
   /// moodScore: 1 (very sad) to 10 (very happy)
   /// anxietyScore: 1 (calm) to 10 (severe)
@@ -864,13 +911,15 @@ class BackendApiService {
 
   /// Download comprehensive treatment outcome PDF report
   /// Returns file path if successful
-  Future<String?> downloadTreatmentReport(String patientId, String therapistId) async {
+  Future<String?> downloadTreatmentReport(
+      String patientId, String therapistId) async {
     final baseUrl = await _resolveBaseUrl();
     if (baseUrl == null) return null;
     try {
       final headers = await _getHeaders();
       final response = await http.get(
-        Uri.parse('$baseUrl/api/realtime/reports/treatment/$patientId?therapistId=$therapistId'),
+        Uri.parse(
+            '$baseUrl/api/realtime/reports/treatment/$patientId?therapistId=$therapistId'),
         headers: headers,
       );
       if (response.statusCode >= 200 && response.statusCode < 300) {
@@ -911,13 +960,15 @@ class BackendApiService {
 
   /// Download wearable data summary report PDF
   /// days: number of days to include (default 30)
-  Future<String?> downloadWearableReport(String patientId, {int days = 30}) async {
+  Future<String?> downloadWearableReport(String patientId,
+      {int days = 30}) async {
     final baseUrl = await _resolveBaseUrl();
     if (baseUrl == null) return null;
     try {
       final headers = await _getHeaders();
       final response = await http.get(
-        Uri.parse('$baseUrl/api/realtime/reports/wearable/$patientId?days=$days'),
+        Uri.parse(
+            '$baseUrl/api/realtime/reports/wearable/$patientId?days=$days'),
         headers: headers,
       );
       if (response.statusCode >= 200 && response.statusCode < 300) {

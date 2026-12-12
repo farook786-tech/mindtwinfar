@@ -1,15 +1,16 @@
 const express = require('express');
 const { v4: uuidv4 } = require('uuid');
 const DatabaseService = require('../database/Database');
-const { authMiddleware, requireRole } = require('../middleware/auth');
+const { authMiddleware, requireRole, canAccessPatient } = require('../middleware/auth');
 
 const router = express.Router();
 const db = DatabaseService.getInstance();
 
 // Returns true when the authenticated caller may write a check-in/appointment
 // for the given patient external id (their own Firebase UID for patients).
+// Therapists are limited to patients currently assigned to them.
 const canActForPatient = (req, patientExternalId) =>
-  patientExternalId === req.userId || req.userRole === 'therapist' || req.userRole === 'admin';
+  canAccessPatient(req, patientExternalId);
 
 // Public sync endpoint for patient app check-ins using clinic code.
 router.post('/public/checkin', authMiddleware, (req, res) => {
@@ -125,12 +126,24 @@ router.get('/public/therapist-dashboard', authMiddleware, requireRole(['therapis
       return res.status(400).json({ error: 'clinicCode query parameter is required' });
     }
 
-    const entries = database.prepare(`
-      SELECT * FROM shared_checkins
-      WHERE clinic_code = ?
-      ORDER BY created_at DESC
-      LIMIT ?
-    `).all(clinicCode, limit);
+    // A therapist sees only check-ins from patients currently assigned to
+    // them; an admin sees the whole clinic.
+    const entries = req.userRole === 'admin'
+      ? database.prepare(`
+          SELECT * FROM shared_checkins
+          WHERE clinic_code = ?
+          ORDER BY created_at DESC
+          LIMIT ?
+        `).all(clinicCode, limit)
+      : database.prepare(`
+          SELECT * FROM shared_checkins
+          WHERE clinic_code = ?
+            AND patient_external_id IN (
+              SELECT user_id FROM patients WHERE therapist_id = ?
+            )
+          ORDER BY created_at DESC
+          LIMIT ?
+        `).all(clinicCode, req.userId, limit);
 
     const uniquePatients = new Set(entries.map((e) => e.patient_external_id));
     const emergencyCount = entries.filter((e) => (e.risk_score || 0) >= 90).length;
@@ -255,9 +268,16 @@ router.get('/public/appointments', authMiddleware, (req, res) => {
       return res.status(400).json({ error: 'clinicCode query parameter is required' });
     }
 
-    // Patients may only view their own appointments.
-    if (req.userRole === 'patient' && patientExternalId !== req.userId) {
-      return res.status(403).json({ error: 'Access denied' });
+    // Patients may only view their own appointments; a therapist may view
+    // only appointments for patients assigned to them.
+    if (req.userRole === 'patient') {
+      if (patientExternalId !== req.userId) {
+        return res.status(403).json({ error: 'Access denied' });
+      }
+    } else if (req.userRole === 'therapist') {
+      if (patientExternalId && !canAccessPatient(req, patientExternalId)) {
+        return res.status(403).json({ error: 'Access denied' });
+      }
     }
 
     let rows = [];
@@ -267,6 +287,12 @@ router.get('/public/appointments', authMiddleware, (req, res) => {
         WHERE clinic_code = ? AND patient_external_id = ?
         ORDER BY scheduled_at ASC
       `).all(clinicCode, patientExternalId);
+    } else if (req.userRole === 'therapist') {
+      rows = database.prepare(`
+        SELECT * FROM shared_appointments
+        WHERE clinic_code = ? AND therapist_external_id = ?
+        ORDER BY scheduled_at ASC
+      `).all(clinicCode, req.userId);
     } else {
       rows = database.prepare(`
         SELECT * FROM shared_appointments
@@ -307,6 +333,16 @@ router.post('/public/treatment-plans/send', authMiddleware, requireRole(['therap
       });
     }
 
+    if (!canAccessPatient(req, patientExternalId)) {
+      return res.status(403).json({ error: 'Access denied to this patient record' });
+    }
+
+    // A therapist's plans are always stamped with their own id; an admin may
+    // send a plan on behalf of another therapist.
+    const ownerTherapistId = req.userRole === 'admin'
+      ? (therapistExternalId || req.userId)
+      : req.userId;
+
     const id = clientId || uuidv4();
     // Upsert on the (client-generated) id so re-sending the same plan updates
     // it instead of creating duplicates.
@@ -337,7 +373,7 @@ router.post('/public/treatment-plans/send', authMiddleware, requireRole(['therap
       clinicCode,
       patientExternalId,
       patientName || 'Patient',
-      therapistExternalId || 'therapist_main',
+      ownerTherapistId,
       therapistName || 'Therapist',
       primaryDiagnosis,
       treatmentApproach || null,
@@ -365,9 +401,16 @@ router.get('/public/treatment-plans', authMiddleware, (req, res) => {
       return res.status(400).json({ error: 'clinicCode query parameter is required' });
     }
 
-    // Patients may only view their own treatment plans.
-    if (req.userRole === 'patient' && patientExternalId !== req.userId) {
-      return res.status(403).json({ error: 'Access denied' });
+    // Patients may only view their own treatment plans; a therapist may view
+    // only plans for patients assigned to them.
+    if (req.userRole === 'patient') {
+      if (patientExternalId !== req.userId) {
+        return res.status(403).json({ error: 'Access denied' });
+      }
+    } else if (req.userRole === 'therapist') {
+      if (patientExternalId && !canAccessPatient(req, patientExternalId)) {
+        return res.status(403).json({ error: 'Access denied' });
+      }
     }
 
     let rows = [];
@@ -377,6 +420,12 @@ router.get('/public/treatment-plans', authMiddleware, (req, res) => {
         WHERE clinic_code = ? AND patient_external_id = ?
         ORDER BY created_at DESC
       `).all(clinicCode, patientExternalId);
+    } else if (req.userRole === 'therapist') {
+      rows = database.prepare(`
+        SELECT * FROM shared_treatment_plans
+        WHERE clinic_code = ? AND therapist_external_id = ?
+        ORDER BY created_at DESC
+      `).all(clinicCode, req.userId);
     } else {
       rows = database.prepare(`
         SELECT * FROM shared_treatment_plans
@@ -486,10 +535,14 @@ router.get('/public/chat/messages', authMiddleware, (req, res) => {
       return res.status(400).json({ error: 'clinicCode, userA, and userB are required' });
     }
 
-    // Only participants (or therapists/admins) may read a conversation.
-    const isParticipant =
-      req.userRole === 'therapist' || req.userRole === 'admin' ||
-      req.userId === userA || req.userId === userB;
+    // Only participants may read a conversation. A therapist may read a
+    // conversation only when the patient participant is assigned to them;
+    // an admin may read any conversation.
+    const isParticipant = req.userRole === 'admin'
+      || (req.userRole === 'therapist'
+        && (canAccessPatient(req, userA) || canAccessPatient(req, userB)))
+      || req.userId === userA
+      || req.userId === userB;
     if (!isParticipant) {
       return res.status(403).json({ error: 'Access denied to this conversation' });
     }

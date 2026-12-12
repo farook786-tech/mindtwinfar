@@ -2,6 +2,8 @@ const express = require('express');
 const { v4: uuidv4 } = require('uuid');
 const DatabaseService = require('../database/Database');
 const { authMiddleware } = require('../middleware/auth');
+const { getFirebaseAdmin } = require('../services/FirebaseAdmin');
+const { deleteAccount } = require('../services/AccountDeletionService');
 
 const router = express.Router();
 const db = DatabaseService.getInstance();
@@ -150,6 +152,45 @@ router.put('/me', authMiddleware, (req, res) => {
   } catch (error) {
     console.error('Update profile error:', error);
     res.status(500).json({ error: error.message });
+  }
+});
+
+// Permanently delete the signed-in user's account.
+//
+// This is the only self-service destructive endpoint. It removes Firestore
+// records, the clinic SQLite rows and finally the Firebase Auth account. The
+// confirmation field makes accidental/drive-by requests harmless, and the
+// endpoint fails closed when Firebase Admin is unavailable.
+router.delete('/me', authMiddleware, async (req, res) => {
+  try {
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    if (body.confirm !== 'DELETE') {
+      return res.status(400).json({
+        error: 'Type DELETE to confirm account deletion.',
+      });
+    }
+
+    const admin = getFirebaseAdmin();
+    if (!admin) {
+      console.error('[Users] account deletion unavailable: Firebase Admin SDK not configured');
+      return res.status(503).json({
+        error: 'Account deletion is unavailable right now. Please contact support.',
+      });
+    }
+
+    const summary = await deleteAccount({
+      admin,
+      database: db.getDB(),
+      uid: req.userId,
+      logger: console,
+    });
+
+    res.json({ success: true, ...summary });
+  } catch (error) {
+    console.error('Account deletion error:', error);
+    res.status(500).json({
+      error: 'Account deletion could not be completed. Please retry or contact support.',
+    });
   }
 });
 

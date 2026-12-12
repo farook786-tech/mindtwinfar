@@ -199,6 +199,22 @@ router.post('/alerts/:alertId/acknowledge', authMiddleware, requireRole(['therap
     const { actionTaken } = req.body;
 
     const database = db.getDB();
+    const alert = database.prepare(`
+      SELECT ca.id, ca.therapist_id, p.therapist_id AS patient_therapist_id
+      FROM clinical_alerts ca
+      LEFT JOIN patients p ON ca.patient_id = p.id
+      WHERE ca.id = ?
+    `).get(alertId);
+
+    if (!alert) {
+      return res.status(404).json({ error: 'Alert not found' });
+    }
+    if (req.userRole !== 'admin'
+        && alert.therapist_id !== req.userId
+        && alert.patient_therapist_id !== req.userId) {
+      return res.status(403).json({ error: 'Only the assigned therapist can acknowledge this alert' });
+    }
+
     database.prepare(`
       UPDATE clinical_alerts
       SET status = 'acknowledged', acknowledged_at = datetime('now'), action_taken = ?

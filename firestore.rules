@@ -59,6 +59,15 @@ service cloud.firestore {
     function isScore(v) {
       return v is number && v >= 0 && v <= 100;
     }
+    // Caregiver consent map: all three booleans are required and no extras.
+    function validCaregiverConsent(c) {
+      return c is map
+        && c.keys().hasAll(['shareCrisisAlerts', 'shareWellnessStatus', 'shareMedications'])
+        && c.keys().hasOnly(['shareCrisisAlerts', 'shareWellnessStatus', 'shareMedications'])
+        && c.shareCrisisAlerts is bool
+        && c.shareWellnessStatus is bool
+        && c.shareMedications is bool;
+    }
 
     // Read access to a per-patient document (vitals, daily_logs,
     // clinical_assessments, crisis_events): the patient themself, or an
@@ -121,11 +130,33 @@ service cloud.firestore {
         && (!('severity' in s) || s.severity == null || (s.severity is string && s.severity.size() <= 64))
         && (!('at' in s) || s.at is timestamp);
     }
+    // Patient data-sharing choices stored at users/{uid}.settings.privacy.
+    function validPrivacySettings(p) {
+      return p is map
+        && p.keys().hasOnly([
+             'hipaaCompliantSharing', 'federatedResearch',
+             'anonymousDataSharing', 'thirdPartyAnalytics', 'updatedAt'
+           ])
+        && (!('hipaaCompliantSharing' in p) || p.hipaaCompliantSharing is bool)
+        && (!('federatedResearch' in p) || p.federatedResearch is bool)
+        && (!('anonymousDataSharing' in p) || p.anonymousDataSharing is bool)
+        && (!('thirdPartyAnalytics' in p) || p.thirdPartyAnalytics is bool)
+        && (!('updatedAt' in p) || p.updatedAt == null || p.updatedAt is timestamp);
+    }
+    // Owner-writable settings: AI-summary consent + the privacy choices above.
+    function validSettings(s) {
+      return s is map
+        && (!('aiSummaryConsent' in s) || s.aiSummaryConsent is bool)
+        && (!('aiSummaryConsentUpdatedAt' in s)
+            || s.aiSummaryConsentUpdatedAt == null
+            || s.aiSummaryConsentUpdatedAt is timestamp)
+        && (!('privacy' in s) || validPrivacySettings(s.privacy));
+    }
     function ownerUserFieldsValid(d, keys) {
       return (!('name' in keys) || (d.name is string && d.name.size() > 0 && d.name.size() <= 100))
         && (!('phone' in keys) || d.phone == null || (d.phone is string && d.phone.size() <= 32))
         && (!('photoUrl' in keys) || d.photoUrl == null || (d.photoUrl is string && d.photoUrl.size() <= 2048))
-        && (!('settings' in keys) || d.settings is map)
+        && (!('settings' in keys) || validSettings(d.settings))
         && (!('latestRiskScore' in keys) || d.latestRiskScore == null || isScore(d.latestRiskScore))
         && (!('latestWellbeingScore' in keys) || d.latestWellbeingScore == null || isScore(d.latestWellbeingScore))
         && (!('latestMoodScore' in keys) || d.latestMoodScore == null || d.latestMoodScore is number)
@@ -670,9 +701,16 @@ service cloud.firestore {
           && resource.data.patientId == uid()
           && resource.data.status in ['requested', 'scheduled']
           && ((request.resource.data.status == 'cancelled'
-               && changedKeys().hasOnly(['status', 'updatedAt', 'cancelledBy'])
+               && changedKeys().hasOnly(['status', 'updatedAt', 'cancelledBy', 'notes'])
                && request.resource.data.cancelledBy == uid()
-               && request.resource.data.updatedAt == request.time)
+               && request.resource.data.updatedAt == request.time
+               // The patient may append a cancellation reason, but they can
+               // never rewrite existing clinical notes: any changed notes
+               // value must be a bounded "Cancelled by patient: ..." line.
+               && (!('notes' in changedKeys())
+                   || (request.resource.data.notes is string
+                       && request.resource.data.notes.size() <= 4000
+                       && request.resource.data.notes.matches('(?s).*Cancelled by patient: .*'))))
               || (resource.data.status == 'scheduled'
                   && changedKeys().hasOnly(['callStatus', 'callUpdatedAt'])
                   && request.resource.data.callStatus in ['waiting', 'active', 'ended']
@@ -763,37 +801,52 @@ service cloud.firestore {
             && resource.data.get('caregiverEmail', '') == request.auth.token.email)
       );
       allow create: if signedIn() && (
-        // Patient creates a pending invite.
+        // Patient creates a pending invite. The email is stored lowercase so
+        // it matches the caregiver's equality query and this rule exactly.
         (isPatient()
           && request.resource.data.patientId == uid()
           && request.resource.data.keys().hasAll(['patientId', 'patientName', 'caregiverEmail', 'status', 'consent', 'createdAt'])
+          && request.resource.data.keys().hasOnly(['patientId', 'patientName', 'caregiverEmail', 'status', 'consent', 'createdAt'])
+          && request.resource.data.patientName is string
+          && request.resource.data.patientName.size() <= 120
+          && request.resource.data.caregiverEmail is string
+          && request.resource.data.caregiverEmail.size() <= 254
+          && request.resource.data.caregiverEmail == request.resource.data.caregiverEmail.lower()
+          && request.resource.data.caregiverEmail.matches('.+@.+\\..+')
           && request.resource.data.status == 'pending'
-          && request.resource.data.consent is map
+          && validCaregiverConsent(request.resource.data.consent)
           && request.resource.data.createdAt == request.time)
-        // Caregiver accepts a pending invite by creating <patientId>_<uid()>.
+        // Caregiver accepts by creating <patientId>_<uid()> from a pending
+        // invite addressed to their verified email.
         || (request.auth.token.email != null
+          && request.auth.token.get('email_verified', false) == true
+          && request.resource.data.keys().hasOnly(['patientId', 'patientName', 'caregiverEmail', 'caregiverUid', 'caregiverName', 'status', 'consent', 'pendingLinkId', 'acceptedAt'])
           && request.resource.data.caregiverUid == uid()
+          && request.resource.data.caregiverEmail is string
+          && request.resource.data.caregiverEmail.lower() == request.auth.token.email.lower()
           && request.resource.data.status == 'active'
+          && validCaregiverConsent(request.resource.data.consent)
           && request.resource.data.pendingLinkId is string
           && linkId == request.resource.data.patientId + '_' + uid()
           && exists(/databases/$(database)/documents/caregiver_links/$(request.resource.data.pendingLinkId))
           && get(/databases/$(database)/documents/caregiver_links/$(request.resource.data.pendingLinkId)).data.status == 'pending'
-          && get(/databases/$(database)/documents/caregiver_links/$(request.resource.data.pendingLinkId)).data.caregiverEmail == request.auth.token.email
+          && get(/databases/$(database)/documents/caregiver_links/$(request.resource.data.pendingLinkId)).data.caregiverEmail.lower() == request.auth.token.email.lower()
           && request.resource.data.patientId == get(/databases/$(database)/documents/caregiver_links/$(request.resource.data.pendingLinkId)).data.patientId
           && request.resource.data.consent == get(/databases/$(database)/documents/caregiver_links/$(request.resource.data.pendingLinkId)).data.consent
           && request.resource.data.acceptedAt == request.time)
       );
-      allow update: if signedIn() && (
-        (resource.data.patientId == uid()
-          && changedKeys().hasOnly(['status', 'consent', 'caregiverName', 'updatedAt']))
-        || (request.auth.token.email != null
-            && resource.data.get('caregiverEmail', '') == request.auth.token.email
-            && resource.data.status == 'pending'
-            && request.resource.data.status == 'active'
-            && request.resource.data.caregiverUid == uid()
-            && changedKeys().hasOnly(['status', 'caregiverUid', 'caregiverName', 'acceptedAt']))
+      allow update: if signedIn()
+        && resource.data.patientId == uid()
+        && changedKeys().hasOnly(['consent', 'caregiverName', 'updatedAt'])
+        && (!('consent' in changedKeys()) || validCaregiverConsent(request.resource.data.consent));
+      allow delete: if signedIn() && (
+        resource.data.patientId == uid()
+        // Caregiver may decline/consume a pending invite addressed to them.
+        || (resource.data.status == 'pending'
+            && request.auth.token.email != null
+            && request.auth.token.get('email_verified', false) == true
+            && resource.data.get('caregiverEmail', '').lower() == request.auth.token.email.lower())
       );
-      allow delete: if signedIn() && resource.data.patientId == uid();
     }
 
     // Everything else (incl. alert_cooldowns, push_receipts and legacy

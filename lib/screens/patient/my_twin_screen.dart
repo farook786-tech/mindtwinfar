@@ -52,64 +52,34 @@ class _MyTwinScreenState extends State<MyTwinScreen> {
     return null;
   }
 
-  Stream<QuerySnapshot<Map<String, dynamic>>> _lastSevenLogsFallback(String patientId) {
-    try {
-      return _firestore
-          .collection('daily_logs')
-          .where('patientId', isEqualTo: patientId)
-          .limit(7)
-          .snapshots();
-    } catch (_) {
-      return const Stream<QuerySnapshot<Map<String, dynamic>>>.empty();
-    }
-  }
-
+  // Firestore's `limit(n)` without an `orderBy` returns the first n documents
+  // in name order, not the newest ones. All three feeds order by timestamp so
+  // the "latest" cards and 7-day twin are built from real recent data.
   Stream<QuerySnapshot<Map<String, dynamic>>> _lastSevenLogs(String patientId) {
-    try {
-      return _firestore
-          .collection('daily_logs')
-          .where('patientId', isEqualTo: patientId)
-          .limit(7)
-          .snapshots();
-    } catch (_) {
-      return _lastSevenLogsFallback(patientId);
-    }
-  }
-
-  Stream<QuerySnapshot<Map<String, dynamic>>> _latestLogFallback(String patientId) {
-    try {
-      return _firestore
-          .collection('daily_logs')
-          .where('patientId', isEqualTo: patientId)
-          .limit(10)
-          .snapshots();
-    } catch (_) {
-      return const Stream<QuerySnapshot<Map<String, dynamic>>>.empty();
-    }
+    return _firestore
+        .collection('daily_logs')
+        .where('patientId', isEqualTo: patientId)
+        .orderBy('timestamp', descending: true)
+        .limit(7)
+        .snapshots();
   }
 
   Stream<QuerySnapshot<Map<String, dynamic>>> _latestLog(String patientId) {
-    try {
-      return _firestore
-          .collection('daily_logs')
-          .where('patientId', isEqualTo: patientId)
-          .limit(10)
-          .snapshots();
-    } catch (_) {
-      return _latestLogFallback(patientId);
-    }
+    return _firestore
+        .collection('daily_logs')
+        .where('patientId', isEqualTo: patientId)
+        .orderBy('timestamp', descending: true)
+        .limit(10)
+        .snapshots();
   }
 
   Stream<QuerySnapshot<Map<String, dynamic>>> _latestClinicalAssessments(String patientId) {
-    try {
-      return _firestore
-          .collection('clinical_assessments')
-          .where('patientId', isEqualTo: patientId)
-          .limit(5)
-          .snapshots();
-    } catch (_) {
-      return const Stream<QuerySnapshot<Map<String, dynamic>>>.empty();
-    }
+    return _firestore
+        .collection('clinical_assessments')
+        .where('patientId', isEqualTo: patientId)
+        .orderBy('timestamp', descending: true)
+        .limit(5)
+        .snapshots();
   }
 
   _RiskBand _riskBand(double score) {

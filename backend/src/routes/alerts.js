@@ -63,6 +63,28 @@ router.post('/sos', authMiddleware, requirePatientAccess, async (req, res) => {
   }
 });
 
+// Load an alert together with the owning patient's identities so every read
+// and write can be authorised (the alert row itself only stores patient_id).
+const loadAlert = (alertId) => {
+  try {
+    return db.getDB().prepare(`
+      SELECT ca.*, p.user_id AS patient_user_id, p.therapist_id AS patient_therapist_id
+      FROM crisis_alerts ca
+      LEFT JOIN patients p ON ca.patient_id = p.id
+      WHERE ca.id = ?
+    `).get(alertId) || null;
+  } catch (_) {
+    return null;
+  }
+};
+
+const canAccessAlert = (req, alert) => {
+  if (!alert) return false;
+  if (req.userRole === 'admin') return true;
+  return alert.patient_user_id === req.userId
+    || alert.patient_therapist_id === req.userId;
+};
+
 // Get alerts for current user (therapist or patient)
 router.get('/', authMiddleware, (req, res) => {
   try {
@@ -88,14 +110,13 @@ router.get('/', authMiddleware, (req, res) => {
 // Get alert by ID
 router.get('/:alertId', authMiddleware, (req, res) => {
   try {
-    const database = db.getDB();
-    const alert = database.prepare(`
-      SELECT ca.* FROM crisis_alerts ca
-      WHERE ca.id = ?
-    `).get(req.params.alertId);
+    const alert = loadAlert(req.params.alertId);
 
     if (!alert) {
       return res.status(404).json({ error: 'Alert not found' });
+    }
+    if (!canAccessAlert(req, alert)) {
+      return res.status(403).json({ error: 'Access denied' });
     }
 
     res.json({ alert });
@@ -104,11 +125,33 @@ router.get('/:alertId', authMiddleware, (req, res) => {
   }
 });
 
-// Update alert status
+// Update alert status (only the patient's therapist or an admin).
 router.patch('/:alertId', authMiddleware, (req, res) => {
   try {
     const database = db.getDB();
+    const existing = loadAlert(req.params.alertId);
+
+    if (!existing) {
+      return res.status(404).json({ error: 'Alert not found' });
+    }
+    const isOwnerTherapist = existing.patient_therapist_id === req.userId;
+    if (req.userRole !== 'admin' && !isOwnerTherapist) {
+      return res.status(403).json({ error: 'Only the assigned therapist can update this alert' });
+    }
+
     const { resolved, severity, description } = req.body;
+
+    if (resolved !== undefined && typeof resolved !== 'boolean' && resolved !== 0 && resolved !== 1) {
+      return res.status(400).json({ error: 'resolved must be a boolean' });
+    }
+    if (severity !== undefined && severity !== null
+        && (typeof severity !== 'number' || !Number.isFinite(severity) || severity < 0 || severity > 10)) {
+      return res.status(400).json({ error: 'severity must be a number between 0 and 10' });
+    }
+    if (description !== undefined && description !== null
+        && (typeof description !== 'string' || description.length > 5000)) {
+      return res.status(400).json({ error: 'description must be a string of at most 5000 characters' });
+    }
 
     const updateStmt = database.prepare(`
       UPDATE crisis_alerts
@@ -119,7 +162,16 @@ router.patch('/:alertId', authMiddleware, (req, res) => {
       WHERE id = ?
     `);
 
-    updateStmt.run(resolved, severity, description, resolved, req.params.alertId);
+    const resolvedFlag = resolved === undefined
+      ? null
+      : (resolved === true || resolved === 1 ? 1 : 0);
+    updateStmt.run(
+      resolvedFlag,
+      severity ?? null,
+      description ?? null,
+      resolvedFlag,
+      req.params.alertId,
+    );
 
     const alert = database.prepare('SELECT * FROM crisis_alerts WHERE id = ?')
       .get(req.params.alertId);

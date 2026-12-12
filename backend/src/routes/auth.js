@@ -200,7 +200,7 @@ router.post('/register-therapist', authMiddleware, (req, res) => {
 // therapist's) just by knowing the email address.
 router.post('/firebase-sync', async (req, res) => {
   try {
-    const { name, role } = req.body;
+    const { name } = req.body;
     const bearer = req.headers.authorization?.startsWith('Bearer ')
       ? req.headers.authorization.slice(7)
       : null;
@@ -231,15 +231,29 @@ router.post('/firebase-sync', async (req, res) => {
 
     const database = db.getDB();
 
-    // SECURITY: Never trust a client-supplied role for privilege escalation.
-    // New accounts may only be provisioned as 'patient' or 'therapist'
-    // (never 'admin'), and existing accounts never change role through sync.
+    // SECURITY: The role comes ONLY from the verified Firebase custom claim,
+    // which is set server-side by the invite-code/callable flow. A
+    // client-supplied `role` is ignored, so nobody can self-provision a
+    // therapist-scoped backend JWT. Never trust 'admin' from this endpoint.
     const allowedRoles = new Set(['patient', 'therapist']);
-    const requestedRole = allowedRoles.has(role) ? role : 'patient';
+    const claimRole = typeof decoded.role === 'string' ? decoded.role : null;
+    const requestedRole = allowedRoles.has(claimRole) ? claimRole : 'patient';
 
-    let user = database.prepare('SELECT * FROM users WHERE id = ? OR email = ?').get(uid, email.toLowerCase());
+    // Match existing accounts by Firebase uid only. Matching by email would let
+    // anyone who registers a Firebase account with a clinician's email receive
+    // that clinician's JWT without ever proving ownership of the mailbox.
+    let user = database.prepare('SELECT * FROM users WHERE id = ?').get(uid);
 
     if (!user) {
+      const emailOwner = database.prepare('SELECT id, auth_provider FROM users WHERE email = ?')
+        .get(email.toLowerCase());
+      if (emailOwner && emailOwner.id !== uid) {
+        return res.status(409).json({
+          error: 'This email already belongs to an existing account. '
+            + 'Sign in with the account provisioned by your clinic.',
+        });
+      }
+
       // Create user record for Firebase user in local DB if not present.
       // Use a random unguessable password so the deterministic
       // bcrypt(uid + '_firebase_secret') backdoor cannot be used to log in.
