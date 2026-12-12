@@ -923,7 +923,7 @@ class BackendApiService {
         headers: headers,
       );
       if (response.statusCode >= 200 && response.statusCode < 300) {
-        return _savePdfBytes(
+        return await _savePdfBytes(
           response.bodyBytes,
           'report_${patientId}_${DateTime.now().millisecondsSinceEpoch}.pdf',
         );
@@ -946,7 +946,7 @@ class BackendApiService {
         headers: headers,
       );
       if (response.statusCode >= 200 && response.statusCode < 300) {
-        return _savePdfBytes(
+        return await _savePdfBytes(
           response.bodyBytes,
           'progress_${patientId}_${DateTime.now().millisecondsSinceEpoch}.pdf',
         );
@@ -972,7 +972,7 @@ class BackendApiService {
         headers: headers,
       );
       if (response.statusCode >= 200 && response.statusCode < 300) {
-        return _savePdfBytes(
+        return await _savePdfBytes(
           response.bodyBytes,
           'wearable_${patientId}_${DateTime.now().millisecondsSinceEpoch}.pdf',
         );
