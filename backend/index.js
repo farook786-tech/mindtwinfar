@@ -65,8 +65,9 @@ app.use(cors(corsOptions));
 // Preflight must use the same origin allow-list; the default cors() here
 // would answer every origin and silently defeat the policy above.
 app.options('*', cors(corsOptions));
-app.use(bodyParser.json({ limit: '10mb' }));
-app.use(bodyParser.urlencoded({ limit: '10mb', extended: true }));
+// 20 MB: a 5-minute 16 kHz mono WAV voice note is ~9.6 MB before base64.
+app.use(bodyParser.json({ limit: '20mb' }));
+app.use(bodyParser.urlencoded({ limit: '20mb', extended: true }));
 
 // Request logging middleware
 app.use((req, res, next) => {

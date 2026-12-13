@@ -38,13 +38,20 @@ class DatabaseService {
 
     return await openDatabase(
       dbFile,
-      version: 7,
+      version: 8,
       onCreate: _createTables,
       onUpgrade: _onUpgrade,
     );
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 8) {
+      // On-device vocal-delivery readout (calm / animated / tense / low) and
+      // recording-quality coaching. Strictly local: never uploaded or shared.
+      await db
+          .execute('ALTER TABLE voice_journals ADD COLUMN vocalDelivery TEXT')
+          .catchError((_) {});
+    }
     if (oldVersion < 7) {
       // Model-estimated tone (sad / happy / tense ...) for a voice journal.
       // Descriptive only: the app never escalates a crisis from these values.
@@ -281,6 +288,7 @@ class DatabaseService {
         toneSource TEXT,
         toneMixed INTEGER DEFAULT 0,
         toneUpdatedAt TEXT,
+        vocalDelivery TEXT,
         FOREIGN KEY (patientId) REFERENCES patients(id)
       )
     ''');
@@ -617,6 +625,7 @@ class DatabaseService {
     double? arousal,
     String? toneSource,
     bool toneMixed = false,
+    String? vocalDelivery,
   }) async {
     final db = await database;
     await db.insert(
@@ -641,7 +650,23 @@ class DatabaseService {
         'toneMixed': toneMixed ? 1 : 0,
         'toneUpdatedAt':
             emotion == null ? null : DateTime.now().toIso8601String(),
+        'vocalDelivery': vocalDelivery,
       },
+    );
+  }
+
+  /// Stores (or clears) the on-device vocal-delivery readout for a recording.
+  /// This data never leaves the phone.
+  Future<void> updateVoiceJournalVocalDelivery(
+    String id,
+    String? vocalDelivery,
+  ) async {
+    final db = await database;
+    await db.update(
+      'voice_journals',
+      {'vocalDelivery': vocalDelivery},
+      where: 'id = ?',
+      whereArgs: [id],
     );
   }
 

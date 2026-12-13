@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:audioplayers/audioplayers.dart';
@@ -12,9 +13,11 @@ import 'package:uuid/uuid.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_card.dart';
 import '../../models/journal_tone.dart';
+import '../../models/vocal_delivery.dart';
 import '../../services/auth_service.dart';
 import '../../services/database_service.dart';
 import '../../services/journal_transcription_service.dart';
+import '../../services/voice/vocal_delivery_service.dart';
 
 /// Voice journal with optional AI speech-to-text.
 ///
@@ -37,6 +40,7 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
   late final DatabaseService _dbService;
   late final AuthService _authService;
   late final JournalTranscriptionService _transcriptionService;
+  late final VocalDeliveryService _vocalService;
 
   StreamSubscription<void>? _playerCompleteSub;
 
@@ -56,6 +60,7 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
     _dbService = DatabaseService();
     _authService = AuthService();
     _transcriptionService = JournalTranscriptionService();
+    _vocalService = VocalDeliveryService();
     _playerCompleteSub = _audioPlayer.onPlayerComplete.listen((_) {
       if (!mounted) return;
       setState(() {
@@ -86,13 +91,15 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
       }
 
       final timestamp = DateTime.now().millisecondsSinceEpoch;
-      final path = '${journalDir.path}/journal_$timestamp.m4a';
+      final path = '${journalDir.path}/journal_$timestamp.wav';
 
+      // 16 kHz mono WAV: the same samples feed the on-device delivery model and
+      // the one-off speech-to-text upload, so no second recording is needed.
       await _recorder.start(
         const RecordConfig(
-          encoder: AudioEncoder.aacLc,
-          bitRate: 128000,
-          sampleRate: 44100,
+          encoder: AudioEncoder.wav,
+          sampleRate: 16000,
+          numChannels: 1,
         ),
         path: path,
       );
@@ -139,6 +146,7 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
         filePath: path!,
         durationSeconds: duration,
         transcriptionService: _transcriptionService,
+        vocalService: _vocalService,
       ),
     );
 
@@ -183,6 +191,8 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
         arousal: tone != null && tone.available ? tone.arousal : null,
         toneSource: tone?.source,
         toneMixed: tone?.mixed ?? false,
+        vocalDelivery:
+            draft.vocal == null ? null : jsonEncode(draft.vocal!.toJson()),
       );
       savedLocally = true;
     } catch (e) {
@@ -519,6 +529,52 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
     }
   }
 
+  /// Re-runs the on-device delivery analysis for a saved recording. Audio is
+  /// read locally and never uploaded; nothing is sent to Firestore.
+  Future<void> _analyzeVocalDelivery(Map<String, dynamic> journal) async {
+    final id = journal['id'] as String?;
+    final path = journal['filePath'] as String?;
+    if (id == null || path == null || path.isEmpty) return;
+
+    setState(() => _busyJournalId = id);
+    try {
+      final result = await _vocalService.analyseFile(path);
+      await _dbService.updateVoiceJournalVocalDelivery(
+        id,
+        jsonEncode(result.toJson()),
+      );
+      await _loadJournals();
+      if (!mounted) return;
+      _snack(
+        result.available
+            ? 'Vocal delivery updated on this phone.'
+            : result.reasonText,
+      );
+    } catch (e) {
+      debugPrint('Vocal delivery analysis failed: $e');
+      if (mounted) _snack('Could not analyse this recording on this phone.');
+    } finally {
+      if (mounted) setState(() => _busyJournalId = null);
+    }
+  }
+
+  /// Rebuilds the local vocal-delivery readout from the `voice_journals` row.
+  static VocalDeliveryResult? _vocalFromJournalRow(Map<String, dynamic> row) {
+    final raw = row['vocalDelivery'] as String?;
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) {
+        return VocalDeliveryResult.fromJson(
+          Map<String, dynamic>.from(decoded),
+        );
+      }
+    } catch (e) {
+      debugPrint('Stored vocal delivery JSON was invalid: $e');
+    }
+    return null;
+  }
+
   /// Rebuilds a [JournalTone] from the local `voice_journals` row.
   static JournalTone? _toneFromJournalRow(Map<String, dynamic> row) {
     final primary = row['emotion'] as String?;
@@ -794,6 +850,9 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
     final shared = (journal['shared'] as num?)?.toInt() == 1;
     final isBusy = _busyJournalId == id;
     final tone = _toneFromJournalRow(journal);
+    final vocal = _vocalFromJournalRow(journal);
+    final isWav =
+        (journal['filePath'] as String? ?? '').toLowerCase().endsWith('.wav');
 
     return AppCard(
       margin: const EdgeInsets.only(bottom: 12),
@@ -841,12 +900,16 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
                 onSelected: (action) {
                   if (action == 'transcribe') _transcribeEntry(journal);
                   if (action == 'tone') _analyzeTone(journal);
+                  if (action == 'vocal') _analyzeVocalDelivery(journal);
                   if (action == 'share') _shareEntry(journal);
                   if (action == 'delete') _deleteEntry(journal);
                 },
                 itemBuilder: (_) => [
                   const PopupMenuItem(
                       value: 'transcribe', child: Text('Transcribe with AI')),
+                  if (isWav && (vocal == null || !vocal.available))
+                    const PopupMenuItem(
+                        value: 'vocal', child: Text('Describe vocal delivery')),
                   if (transcript.isNotEmpty &&
                       (tone == null || !tone.available))
                     const PopupMenuItem(
@@ -869,7 +932,7 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
                   child: CircularProgressIndicator(strokeWidth: 2),
                 ),
                 const SizedBox(width: 10),
-                Text('Transcribing…',
+                Text('Working…',
                     style: TextStyle(color: AppColors.ink60, fontSize: 13)),
               ],
             )
@@ -892,6 +955,10 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
           const SizedBox(height: 8),
           if (!isBusy && tone != null && tone.available) ...[
             _ToneSummary(tone: tone),
+            const SizedBox(height: 8),
+          ],
+          if (!isBusy && vocal != null && vocal.available) ...[
+            _VocalSummary(result: vocal, detailed: false),
             const SizedBox(height: 8),
           ],
           Wrap(
@@ -974,6 +1041,7 @@ class _JournalDraft {
   final double sentimentScore;
   final bool transcribed;
   final JournalTone? tone;
+  final VocalDeliveryResult? vocal;
 
   const _JournalDraft({
     required this.text,
@@ -984,6 +1052,7 @@ class _JournalDraft {
     this.sentimentScore = 0.0,
     this.transcribed = false,
     this.tone,
+    this.vocal,
   });
 }
 
@@ -992,11 +1061,13 @@ class _JournalReviewSheet extends StatefulWidget {
   final String filePath;
   final int durationSeconds;
   final JournalTranscriptionService transcriptionService;
+  final VocalDeliveryService vocalService;
 
   const _JournalReviewSheet({
     required this.filePath,
     required this.durationSeconds,
     required this.transcriptionService,
+    required this.vocalService,
   });
 
   @override
@@ -1012,11 +1083,31 @@ class _JournalReviewSheetState extends State<_JournalReviewSheet> {
   JournalTone? _tone;
   bool _analyzingTone = false;
   Timer? _toneDebounce;
+  VocalDeliveryResult? _vocal;
+  bool _analysingVocal = false;
 
   @override
   void initState() {
     super.initState();
     _controller.addListener(_onTextChanged);
+    if (widget.filePath.toLowerCase().endsWith('.wav')) {
+      _analysingVocal = true;
+      unawaited(_analyseVocal());
+    }
+  }
+
+  /// Reads the WAV on this phone and describes how the entry was spoken.
+  /// Non-fatal: transcription and saving work even if this fails.
+  Future<void> _analyseVocal() async {
+    try {
+      final result = await widget.vocalService.analyseFile(widget.filePath);
+      if (!mounted) return;
+      setState(() => _vocal = result);
+    } catch (e) {
+      debugPrint('On-device delivery analysis failed: $e');
+    } finally {
+      if (mounted) setState(() => _analysingVocal = false);
+    }
   }
 
   /// Re-estimate tone shortly after the patient stops typing. Runs on text
@@ -1090,6 +1181,7 @@ class _JournalReviewSheetState extends State<_JournalReviewSheet> {
         sentimentScore: _tone?.valence ?? result?.sentimentScore ?? 0.0,
         transcribed: result != null,
         tone: _tone ?? result?.tone,
+        vocal: _vocal,
       ),
     );
   }
@@ -1229,6 +1321,26 @@ class _JournalReviewSheetState extends State<_JournalReviewSheet> {
                 ],
               ),
             ],
+            if (_analysingVocal) ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Listening to how you spoke — on this phone…',
+                    style: TextStyle(color: AppColors.ink60, fontSize: 12),
+                  ),
+                ],
+              ),
+            ] else if (_vocal != null && _vocal!.available) ...[
+              const SizedBox(height: 12),
+              _VocalSummary(result: _vocal!, detailed: true),
+            ],
             const SizedBox(height: 8),
             CheckboxListTile(
               contentPadding: EdgeInsets.zero,
@@ -1243,7 +1355,8 @@ class _JournalReviewSheetState extends State<_JournalReviewSheet> {
             Text(
               'Transcription is used once to convert speech to text. The recording is '
               'not stored on our servers. Tone is estimated from your words only — '
-              'never from your voice — and is not a diagnosis.',
+              'never from your voice — and is not a diagnosis. Vocal delivery is '
+              'analysed on this phone and stays on this phone.',
               style: TextStyle(
                 color: AppColors.ink.withValues(alpha: 0.4),
                 fontSize: 11,
@@ -1341,6 +1454,213 @@ class _ToneSummary extends StatelessWidget {
           style: TextStyle(
             color: AppColors.ink.withValues(alpha: 0.4),
             fontSize: 10,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Compact, on-device readout of *how* the entry was spoken.
+class _VocalSummary extends StatelessWidget {
+  final VocalDeliveryResult result;
+  final bool detailed;
+
+  const _VocalSummary({required this.result, required this.detailed});
+
+  static Color colorFor(String label) {
+    switch (label) {
+      case 'calm':
+        return AppTheme.safeGreen;
+      case 'animated':
+        return AppTheme.warningAmber;
+      case 'tense':
+        return AppTheme.riskRed;
+      case 'low':
+      default:
+        return AppColors.info;
+    }
+  }
+
+  static String shortLabel(String label) {
+    switch (label) {
+      case 'animated':
+        return 'Animated';
+      case 'tense':
+        return 'Tense';
+      case 'low':
+        return 'Low';
+      case 'calm':
+      default:
+        return 'Calm';
+    }
+  }
+
+  static String _flagLabel(String flag) {
+    switch (flag) {
+      case 'noisy':
+        return 'Background noise';
+      case 'quiet':
+        return 'Very quiet';
+      case 'clipped':
+        return 'Distorted';
+      case 'mostly_silent':
+        return 'Mostly silent';
+      case 'short':
+        return 'Short';
+      case 'long_pauses':
+        return 'Long pauses';
+      default:
+        return flag;
+    }
+  }
+
+  static IconData _flagIcon(String flag) {
+    switch (flag) {
+      case 'noisy':
+        return Icons.graphic_eq;
+      case 'quiet':
+        return Icons.volume_mute;
+      case 'clipped':
+        return Icons.warning_amber;
+      case 'mostly_silent':
+        return Icons.mic_off;
+      case 'short':
+        return Icons.timer_outlined;
+      case 'long_pauses':
+        return Icons.pause_circle_outline;
+      default:
+        return Icons.info_outline;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final quality = result.quality;
+    final clarityColor = quality == null
+        ? AppColors.ink60
+        : quality.clarity >= 0.75
+            ? AppTheme.safeGreen
+            : quality.clarity >= 0.45
+                ? AppTheme.warningAmber
+                : AppTheme.riskRed;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            _Chip(
+              icon: Icons.record_voice_over,
+              label: '${result.emoji} ${result.labelName}',
+              color: colorFor(result.label),
+            ),
+            if (quality != null)
+              _Chip(
+                icon: Icons.hearing,
+                label: 'Clarity: ${quality.clarityLabel}',
+                color: clarityColor,
+              ),
+            if (quality != null)
+              _Chip(icon: Icons.speed, label: 'Pace: ${quality.paceLabel}'),
+            if (quality != null)
+              for (final flag in quality.flags.take(3))
+                _Chip(
+                  icon: _flagIcon(flag),
+                  label: _flagLabel(flag),
+                  color: AppTheme.warningAmber,
+                ),
+          ],
+        ),
+        if (detailed && result.probabilities.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          for (final label in VocalDeliveryResult.labels)
+            if (result.probabilityOf(label) > 0.02) ...[
+              _ProbabilityMeter(
+                label: shortLabel(label),
+                value: result.probabilityOf(label),
+                color: colorFor(label),
+              ),
+              const SizedBox(height: 5),
+            ],
+        ],
+        if (detailed && quality != null && quality.tips.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          for (final tip in quality.tips.take(3))
+            Padding(
+              padding: const EdgeInsets.only(bottom: 3),
+              child: Text(
+                '• $tip',
+                style: TextStyle(
+                  color: AppColors.ink.withValues(alpha: 0.55),
+                  fontSize: 11,
+                  height: 1.3,
+                ),
+              ),
+            ),
+        ],
+        const SizedBox(height: 6),
+        Text(
+          detailed
+              ? 'Delivery is estimated on this phone from how you spoke. '
+                  'Not a diagnosis, and the audio never leaves your device.'
+              : 'Delivery analysed on this phone. Not a diagnosis.',
+          style: TextStyle(
+            color: AppColors.ink.withValues(alpha: 0.4),
+            fontSize: 10,
+            height: 1.3,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ProbabilityMeter extends StatelessWidget {
+  final String label;
+  final double value;
+  final Color color;
+
+  const _ProbabilityMeter({
+    required this.label,
+    required this.value,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final percent = (value.clamp(0.0, 1.0) * 100).round();
+    return Row(
+      children: [
+        SizedBox(
+          width: 66,
+          child: Text(
+            label,
+            style: TextStyle(color: AppColors.ink60, fontSize: 11),
+          ),
+        ),
+        Expanded(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: value.clamp(0.0, 1.0),
+              minHeight: 6,
+              backgroundColor: AppColors.ink12,
+              valueColor: AlwaysStoppedAnimation<Color>(color),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        SizedBox(
+          width: 34,
+          child: Text(
+            '$percent%',
+            textAlign: TextAlign.right,
+            style: TextStyle(
+              color: AppColors.ink.withValues(alpha: 0.5),
+              fontSize: 10,
+            ),
           ),
         ),
       ],

@@ -114,7 +114,7 @@ class JournalTranscriptionException implements Exception {
 /// to store the transcript locally and whether to share the text with the
 /// patient's therapist.
 class JournalTranscriptionService {
-  static const int maxAudioBytes = 5 * 1024 * 1024; // matches backend limit
+  static const int maxAudioBytes = 10 * 1024 * 1024; // matches backend limit
   static const Duration _timeout = Duration(seconds: 90);
 
   final http.Client _client;

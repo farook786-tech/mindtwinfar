@@ -70,6 +70,8 @@ __pycache__/
 ml_service/data/_goemotions/
 ml_service/data/emotion_train.jsonl
 ml_service/data/emotion_eval.jsonl
+# Raw speech-emotion corpora for the on-device vocal model (large, licensed).
+voice_model/data/
 
 # Local backups, legacy ML folder, and scratch files (never commit)
 backup_*/

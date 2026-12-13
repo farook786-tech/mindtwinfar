@@ -16,7 +16,7 @@ const {
  * (and shared with a therapist) from the app.
  */
 
-const MAX_AUDIO_BYTES = 5 * 1024 * 1024; // ~5 minutes of AAC at 128 kbps
+const MAX_AUDIO_BYTES = 10 * 1024 * 1024; // ~5 min of 16 kHz mono WAV
 const MAX_DURATION_SECONDS = 5 * 60;
 const MAX_TRANSCRIPT_CHARS = 10000;
 
