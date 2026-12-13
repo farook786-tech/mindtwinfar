@@ -112,6 +112,21 @@ void main() {
       expect(result.sentimentScore, 1.0);
     });
 
+    test('unavailable tone does not erase the text sentiment score', () {
+      final result = JournalTranscription.fromJson({
+        'transcript': 'bad day',
+        'sentiment': 'negative',
+        'tone': {
+          'primary': 'neutral',
+          'confidence': 0,
+          'valence': 0,
+          'source': 'unavailable',
+        },
+      });
+      expect(result.tone!.available, isFalse);
+      expect(result.sentimentScore, -1.0);
+    });
+
     test('malformed tone degrades safely instead of throwing', () {
       final result = JournalTranscription.fromJson({
         'transcript': 'x',

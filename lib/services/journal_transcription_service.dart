@@ -39,9 +39,10 @@ class JournalTranscription {
   bool get isEmpty => transcript.trim().isEmpty;
 
   /// Maps the model's tone label onto the -1..1 score stored locally. The
-  /// trained tone model's valence wins when it is available.
+  /// trained tone model's valence wins only when it actually produced a tone.
   double get sentimentScore {
-    if (tone != null) return tone!.valence;
+    final t = tone;
+    if (t != null && t.available) return t.valence;
     switch (sentiment) {
       case 'positive':
         return 1.0;
