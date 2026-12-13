@@ -52,9 +52,8 @@ void main() {
     });
 
     test('sentiment scores map to -1..1', () {
-      double score(String sentiment) =>
-          JournalTranscription.fromJson({'transcript': 'x', 'sentiment': sentiment})
-              .sentimentScore;
+      double score(String sentiment) => JournalTranscription.fromJson(
+          {'transcript': 'x', 'sentiment': sentiment}).sentimentScore;
 
       expect(score('positive'), 1.0);
       expect(score('negative'), -1.0);
@@ -71,6 +70,66 @@ void main() {
       });
       expect(result.emotions, ['ok']);
       expect(result.crisisTerms, isEmpty);
+    });
+
+    test('parses model tone and prefers its valence', () {
+      final result = JournalTranscription.fromJson({
+        'transcript': 'I feel low and tense',
+        'sentiment': 'negative',
+        'tone': {
+          'primary': 'anxious',
+          'confidence': 0.71,
+          'valence': -0.4,
+          'arousal': 0.82,
+          'mixed': true,
+          'emotions': [
+            {'label': 'anxious', 'score': 0.71},
+            {'label': 'sad', 'score': 0.2},
+          ],
+          'source': 'ml_model',
+          'modelVersion': 'emotion-v1.0.0',
+        },
+      });
+
+      final tone = result.tone!;
+      expect(tone.primary, 'anxious');
+      expect(tone.label, 'Tense');
+      expect(tone.emoji, '😰');
+      expect(tone.mixed, isTrue);
+      expect(tone.available, isTrue);
+      expect(tone.emotions.first.label, 'anxious');
+      expect(tone.emotions.first.score, closeTo(0.71, 1e-9));
+      expect(result.sentimentScore, closeTo(-0.4, 1e-9));
+    });
+
+    test('missing tone falls back to text sentiment', () {
+      final result = JournalTranscription.fromJson({
+        'transcript': 'good day',
+        'sentiment': 'positive',
+        'tone': null,
+      });
+      expect(result.tone, isNull);
+      expect(result.sentimentScore, 1.0);
+    });
+
+    test('malformed tone degrades safely instead of throwing', () {
+      final result = JournalTranscription.fromJson({
+        'transcript': 'x',
+        'tone': {
+          'primary': 42,
+          'confidence': 'high',
+          'valence': 'not-a-number',
+          'emotions': 'bad',
+          'source': 7,
+        },
+      });
+
+      expect(result.tone, isNotNull);
+      expect(result.tone!.primary, 'neutral');
+      expect(result.tone!.confidence, 0.0);
+      expect(result.tone!.emotions, isEmpty);
+      expect(result.tone!.available, isFalse);
+      expect(result.sentimentScore, 0.0);
     });
   });
 }

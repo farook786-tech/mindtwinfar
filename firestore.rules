@@ -429,13 +429,30 @@ service cloud.firestore {
       return ['patientId', 'therapistId', 'source', 'text', 'transcript', 'durationSeconds',
               'hasAudio', 'audioUploaded', 'situation', 'distortion', 'reframedThought',
               'intensityBefore', 'intensityAfter', 'createdAt', 'clientCreatedAt',
-              'language', 'sentiment', 'crisisRisk', 'transcribedAt'];
+              'language', 'sentiment', 'crisisRisk', 'transcribedAt',
+              'emotion', 'emotionConfidence', 'valence', 'arousal', 'toneSource',
+              'toneMixed', 'toneModelVersion', 'toneUpdatedAt'];
     }
     // A patient may attach/refresh an AI transcript after saving, but may not
     // rewrite the original entry, move it to another patient, or re-stamp the
     // therapist. Therapists still cannot modify journal content.
     function journalTranscriptFields() {
-      return ['transcript', 'language', 'sentiment', 'crisisRisk', 'transcribedAt'];
+      return ['transcript', 'language', 'sentiment', 'crisisRisk', 'transcribedAt',
+              'emotion', 'emotionConfidence', 'valence', 'arousal', 'toneSource',
+              'toneMixed', 'toneModelVersion', 'toneUpdatedAt'];
+    }
+    // Tone is estimated from the patient's WORDS (never the audio, never speaker
+    // biometrics). Values are descriptive: rules only bound their ranges.
+    function validJournalTone(d) {
+      return optEnum(d, 'emotion', ['happy', 'hopeful', 'calm', 'neutral', 'sad',
+                                    'lonely', 'anxious', 'angry', 'tired', 'ashamed'])
+        && optNumberIn(d, 'emotionConfidence', 0, 1)
+        && optNumberIn(d, 'valence', -1, 1)
+        && optNumberIn(d, 'arousal', 0, 1)
+        && optEnum(d, 'toneSource', ['ml_model', 'llm_only', 'unavailable'])
+        && optBool(d, 'toneMixed')
+        && optString(d, 'toneModelVersion', 40)
+        && optTimestamp(d, 'toneUpdatedAt');
     }
     function optEnum(d, k, values) {
       return !(k in d) || d[k] == null || (d[k] is string && d[k] in values);
@@ -445,7 +462,8 @@ service cloud.firestore {
         && optString(d, 'language', 40)
         && optEnum(d, 'sentiment', ['positive', 'neutral', 'negative', 'mixed'])
         && optEnum(d, 'crisisRisk', ['none', 'low', 'high'])
-        && optTimestamp(d, 'transcribedAt');
+        && optTimestamp(d, 'transcribedAt')
+        && validJournalTone(d);
     }
     match /journal_entries/{entryId} {
       allow read: if canReadPatientDoc();

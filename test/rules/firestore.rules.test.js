@@ -766,7 +766,7 @@ describe('journal_entries', () => {
     await assertFails(deleteDoc(doc(therapist(), `journal_entries/${ref.id}`)));
     await assertSucceeds(deleteDoc(doc(patient(), `journal_entries/${ref.id}`)));
   });
-  it('patient may attach an AI transcript without rewriting the entry', async () => {
+  it('patient may attach an AI transcript and tone without rewriting the entry', async () => {
     const ref = await assertSucceeds(addDoc(collection(patient(), 'journal_entries'), entry({ transcript: null })));
     await assertSucceeds(updateDoc(ref, {
       transcript: 'a new transcript',
@@ -774,6 +774,14 @@ describe('journal_entries', () => {
       sentiment: 'negative',
       crisisRisk: 'low',
       transcribedAt: serverTimestamp(),
+      emotion: 'sad',
+      emotionConfidence: 0.62,
+      valence: -0.55,
+      arousal: 0.3,
+      toneSource: 'ml_model',
+      toneMixed: false,
+      toneModelVersion: 'emotion-v1.0.0',
+      toneUpdatedAt: serverTimestamp(),
     }));
     // The original content and ownership are immutable.
     await assertFails(updateDoc(ref, { text: 'rewritten' }));
@@ -789,13 +797,30 @@ describe('journal_entries', () => {
     await assertFails(updateDoc(ref, { transcript: 'x'.repeat(10001) }));
     await assertFails(updateDoc(ref, { language: 'x'.repeat(41) }));
   });
+  it('rejects malformed tone metadata', async () => {
+    const ref = await assertSucceeds(addDoc(collection(patient(), 'journal_entries'), entry()));
+    await assertFails(updateDoc(ref, { emotion: 'furious' }));
+    await assertFails(updateDoc(ref, { emotionConfidence: 1.5 }));
+    await assertFails(updateDoc(ref, { valence: -2 }));
+    await assertFails(updateDoc(ref, { arousal: 2 }));
+    // Speaker biometrics / audio-derived labels are explicitly out of scope.
+    await assertFails(updateDoc(ref, { toneSource: 'voice_biometrics' }));
+    await assertFails(updateDoc(ref, { toneMixed: 'yes' }));
+    await assertFails(updateDoc(ref, { toneModelVersion: 'x'.repeat(41) }));
+  });
   it('validation', async () => {
     await assertSucceeds(addDoc(collection(patient(), 'journal_entries'), entry({ text: 'x'.repeat(10000) })));
+    await assertSucceeds(addDoc(collection(patient(), 'journal_entries'), entry({
+      emotion: 'anxious', emotionConfidence: 0, valence: -1, arousal: 1,
+      toneSource: 'llm_only', toneMixed: true, toneModelVersion: 'v',
+    })));
     await assertFails(addDoc(collection(patient(), 'journal_entries'), entry({ text: 'x'.repeat(10001) })));
     await assertFails(addDoc(collection(patient(), 'journal_entries'), entry({ source: 'other' })));
     await assertFails(addDoc(collection(patient(), 'journal_entries'), entry({ extra: 1 })));
     await assertFails(addDoc(collection(patient(), 'journal_entries'), entry({ therapistId: 't2' })));
     await assertFails(addDoc(collection(patient(), 'journal_entries'), entry({ createdAt: Timestamp.now() })));
+    await assertFails(addDoc(collection(patient(), 'journal_entries'), entry({ emotion: 'elated' })));
+    await assertFails(addDoc(collection(patient(), 'journal_entries'), entry({ valence: 2 })));
     await assertFails(addDoc(collection(therapist(), 'journal_entries'), entry({ patientId: 't1' })));
   });
   it('linked therapist reads via scoped query; others cannot', async () => {

@@ -1,0 +1,63 @@
+{"text": "I cried myself to sleep last night", "label": "sad"}
+{"text": "There is a knot in my chest and I keep tearing up", "label": "sad"}
+{"text": "I feel grief whenever I think about him", "label": "sad"}
+{"text": "Life feels colourless and pointless right now", "label": "sad"}
+{"text": "मेरा मन बहुत दुखी है आज", "label": "sad"}
+{"text": "sab kuch bekar lag raha hai, dil udaas hai", "label": "sad"}
+{"text": "I am not in the mood to smile", "label": "sad"}
+{"text": "I keep worrying that I will fail my exams", "label": "anxious"}
+{"text": "My hands shake before I have to speak", "label": "anxious"}
+{"text": "I feel a constant knot of fear in my stomach", "label": "anxious"}
+{"text": "The thoughts race and I cannot slow them down", "label": "anxious"}
+{"text": "बहुत बेचैनी महसूस हो रही है", "label": "anxious"}
+{"text": "घबराहट में हाथ कांप रहे हैं", "label": "anxious"}
+{"text": "tension se neend nahi aa rahi", "label": "anxious"}
+{"text": "I am not tense about the result", "label": "calm"}
+{"text": "I snapped at my brother for no reason", "label": "angry"}
+{"text": "I feel a hot rush of anger when I think about it", "label": "angry"}
+{"text": "People keep pushing my buttons and I am seething", "label": "angry"}
+{"text": "मुझे हर छोटी बात पर चिढ़ हो रही है", "label": "angry"}
+{"text": "gussa control nahi ho raha", "label": "angry"}
+{"text": "I am not upset with them anymore", "label": "calm"}
+{"text": "I had a really good laugh with my cousin", "label": "happy"}
+{"text": "I felt a warm glow when she hugged me", "label": "happy"}
+{"text": "Work went well and I am pleased", "label": "happy"}
+{"text": "आज दिल बहुत प्रसन्न है", "label": "happy"}
+{"text": "aaj bahut accha din raha, khushi ho rahi hai", "label": "happy"}
+{"text": "I am not unhappy with how today went", "label": "happy"}
+{"text": "I believe I can handle this now", "label": "hopeful"}
+{"text": "There is light at the end of this tunnel", "label": "hopeful"}
+{"text": "I am quietly confident about the future", "label": "hopeful"}
+{"text": "लगता है अब सब संभल जाएगा", "label": "hopeful"}
+{"text": "ab lagta hai main kar sakta hoon", "label": "hopeful"}
+{"text": "I am not hopeless about the new job", "label": "hopeful"}
+{"text": "I sat by the window and felt my breathing slow", "label": "calm"}
+{"text": "My shoulders finally dropped and I felt easy", "label": "calm"}
+{"text": "I am enjoying the quiet morning", "label": "calm"}
+{"text": "मन को शांति मिल गई", "label": "calm"}
+{"text": "aaj sukoon mehsoos ho raha hai", "label": "calm"}
+{"text": "I am not restless tonight", "label": "calm"}
+{"text": "I ate dinner by myself again and it felt hollow", "label": "lonely"}
+{"text": "Everyone has someone except me", "label": "lonely"}
+{"text": "I feel invisible in my own house", "label": "lonely"}
+{"text": "अकेले रहने की आदत नहीं हो रही", "label": "lonely"}
+{"text": "koi poochne wala bhi nahi hai", "label": "lonely"}
+{"text": "I am not alone, my sister is with me", "label": "calm"}
+{"text": "I slept badly and my eyes keep closing", "label": "tired"}
+{"text": "Every task feels like it takes twice the effort", "label": "tired"}
+{"text": "I have been running on empty for weeks", "label": "tired"}
+{"text": "शरीर टूट रहा है थकान से", "label": "tired"}
+{"text": "neend poori nahi hui, body dard kar rahi hai", "label": "tired"}
+{"text": "I am not sleepy after the nap", "label": "neutral"}
+{"text": "I keep replaying the mistake and feel terrible about it", "label": "ashamed"}
+{"text": "I let my parents down and I cannot look at them", "label": "ashamed"}
+{"text": "I feel dirty and ashamed of what I did", "label": "ashamed"}
+{"text": "मुझे अपनी गलती पर बहुत शर्मिंदगी है", "label": "ashamed"}
+{"text": "khud par sharm aa rahi hai", "label": "ashamed"}
+{"text": "I do not blame myself for that", "label": "calm"}
+{"text": "I got up, made tea and opened my laptop", "label": "neutral"}
+{"text": "The meeting was rescheduled to Monday", "label": "neutral"}
+{"text": "I bought groceries and filled the fridge", "label": "neutral"}
+{"text": "कल की मीटिंग टाल दी गई", "label": "neutral"}
+{"text": "aaj kuch khaas nahi kiya", "label": "neutral"}
+{"text": "I am neither happy nor sad about it", "label": "neutral"}

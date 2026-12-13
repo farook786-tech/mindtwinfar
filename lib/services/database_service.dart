@@ -38,20 +38,56 @@ class DatabaseService {
 
     return await openDatabase(
       dbFile,
-      version: 6,
+      version: 7,
       onCreate: _createTables,
       onUpgrade: _onUpgrade,
     );
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 7) {
+      // Model-estimated tone (sad / happy / tense ...) for a voice journal.
+      // Descriptive only: the app never escalates a crisis from these values.
+      await db
+          .execute('ALTER TABLE voice_journals ADD COLUMN emotion TEXT')
+          .catchError((_) {});
+      await db
+          .execute(
+              'ALTER TABLE voice_journals ADD COLUMN emotionConfidence REAL')
+          .catchError((_) {});
+      await db
+          .execute('ALTER TABLE voice_journals ADD COLUMN valence REAL')
+          .catchError((_) {});
+      await db
+          .execute('ALTER TABLE voice_journals ADD COLUMN arousal REAL')
+          .catchError((_) {});
+      await db
+          .execute('ALTER TABLE voice_journals ADD COLUMN toneSource TEXT')
+          .catchError((_) {});
+      await db
+          .execute(
+              'ALTER TABLE voice_journals ADD COLUMN toneMixed INTEGER DEFAULT 0')
+          .catchError((_) {});
+      await db
+          .execute('ALTER TABLE voice_journals ADD COLUMN toneUpdatedAt TEXT')
+          .catchError((_) {});
+    }
     if (oldVersion < 6) {
       // AI transcripts for voice journals: language + safety signal, and
       // whether the (text-only) entry has been shared with the therapist.
-      await db.execute('ALTER TABLE voice_journals ADD COLUMN language TEXT').catchError((_) {});
-      await db.execute('ALTER TABLE voice_journals ADD COLUMN crisisRisk TEXT').catchError((_) {});
-      await db.execute('ALTER TABLE voice_journals ADD COLUMN shared INTEGER DEFAULT 0').catchError((_) {});
-      await db.execute('ALTER TABLE voice_journals ADD COLUMN sharedAt TEXT').catchError((_) {});
+      await db
+          .execute('ALTER TABLE voice_journals ADD COLUMN language TEXT')
+          .catchError((_) {});
+      await db
+          .execute('ALTER TABLE voice_journals ADD COLUMN crisisRisk TEXT')
+          .catchError((_) {});
+      await db
+          .execute(
+              'ALTER TABLE voice_journals ADD COLUMN shared INTEGER DEFAULT 0')
+          .catchError((_) {});
+      await db
+          .execute('ALTER TABLE voice_journals ADD COLUMN sharedAt TEXT')
+          .catchError((_) {});
     }
     if (oldVersion < 5) {
       await db.execute('''
@@ -78,14 +114,27 @@ class DatabaseService {
         )
       ''');
 
-      await db.execute('ALTER TABLE crisis_alerts ADD COLUMN patientName TEXT').catchError((_) {});
-      await db.execute('ALTER TABLE crisis_alerts ADD COLUMN location TEXT').catchError((_) {});
-      await db.execute('ALTER TABLE crisis_alerts ADD COLUMN acknowledged INTEGER DEFAULT 0').catchError((_) {});
-      await db.execute('ALTER TABLE crisis_alerts ADD COLUMN acknowledgedAt TEXT').catchError((_) {});
-      await db.execute('ALTER TABLE crisis_alerts ADD COLUMN acknowledgedBy TEXT').catchError((_) {});
-      await db.execute('ALTER TABLE crisis_alerts ADD COLUMN notes TEXT').catchError((_) {});
+      await db
+          .execute('ALTER TABLE crisis_alerts ADD COLUMN patientName TEXT')
+          .catchError((_) {});
+      await db
+          .execute('ALTER TABLE crisis_alerts ADD COLUMN location TEXT')
+          .catchError((_) {});
+      await db
+          .execute(
+              'ALTER TABLE crisis_alerts ADD COLUMN acknowledged INTEGER DEFAULT 0')
+          .catchError((_) {});
+      await db
+          .execute('ALTER TABLE crisis_alerts ADD COLUMN acknowledgedAt TEXT')
+          .catchError((_) {});
+      await db
+          .execute('ALTER TABLE crisis_alerts ADD COLUMN acknowledgedBy TEXT')
+          .catchError((_) {});
+      await db
+          .execute('ALTER TABLE crisis_alerts ADD COLUMN notes TEXT')
+          .catchError((_) {});
     }
-    
+
     if (oldVersion < 3) {
       // Add appointments table
       await db.execute('''
@@ -106,7 +155,7 @@ class DatabaseService {
           completedAt TEXT
         )
       ''');
-      
+
       // Add session_notes table
       await db.execute('''
         CREATE TABLE IF NOT EXISTS session_notes (
@@ -137,7 +186,7 @@ class DatabaseService {
           isLocked INTEGER
         )
       ''');
-      
+
       // Add treatment_plans table
       await db.execute('''
         CREATE TABLE IF NOT EXISTS treatment_plans (
@@ -170,12 +219,16 @@ class DatabaseService {
 
     if (oldVersion < 4) {
       // Add read-receipt columns to existing message tables.
-      await db.execute(
-        'ALTER TABLE messages ADD COLUMN is_read INTEGER DEFAULT 0',
-      ).catchError((_) {});
-      await db.execute(
-        'ALTER TABLE messages ADD COLUMN read_at TEXT',
-      ).catchError((_) {});
+      await db
+          .execute(
+            'ALTER TABLE messages ADD COLUMN is_read INTEGER DEFAULT 0',
+          )
+          .catchError((_) {});
+      await db
+          .execute(
+            'ALTER TABLE messages ADD COLUMN read_at TEXT',
+          )
+          .catchError((_) {});
     }
   }
 
@@ -221,6 +274,13 @@ class DatabaseService {
         crisisRisk TEXT,
         shared INTEGER DEFAULT 0,
         sharedAt TEXT,
+        emotion TEXT,
+        emotionConfidence REAL,
+        valence REAL,
+        arousal REAL,
+        toneSource TEXT,
+        toneMixed INTEGER DEFAULT 0,
+        toneUpdatedAt TEXT,
         FOREIGN KEY (patientId) REFERENCES patients(id)
       )
     ''');
@@ -282,7 +342,7 @@ class DatabaseService {
         consentDate TEXT
       )
     ''');
-    
+
     // Appointments table
     await db.execute('''
       CREATE TABLE appointments (
@@ -303,7 +363,7 @@ class DatabaseService {
         FOREIGN KEY (patientId) REFERENCES patients(id)
       )
     ''');
-    
+
     // Session notes table
     await db.execute('''
       CREATE TABLE session_notes (
@@ -335,7 +395,7 @@ class DatabaseService {
         FOREIGN KEY (patientId) REFERENCES patients(id)
       )
     ''');
-    
+
     // Treatment plans table
     await db.execute('''
       CREATE TABLE treatment_plans (
@@ -483,11 +543,17 @@ class DatabaseService {
   Future<void> deletePatient(String patientId) async {
     final db = await database;
     await db.delete('patients', where: 'id = ?', whereArgs: [patientId]);
-    await db.delete('daily_logs', where: 'patientId = ?', whereArgs: [patientId]);
-    await db.delete('voice_journals', where: 'patientId = ?', whereArgs: [patientId]);
-    await db.delete('crisis_alerts', where: 'patientId = ?', whereArgs: [patientId]);
-    await db.delete('interventions', where: 'patientId = ?', whereArgs: [patientId]);
-    await db.delete('messages', where: 'senderId = ? OR receiverId = ?', whereArgs: [patientId, patientId]);
+    await db
+        .delete('daily_logs', where: 'patientId = ?', whereArgs: [patientId]);
+    await db.delete('voice_journals',
+        where: 'patientId = ?', whereArgs: [patientId]);
+    await db.delete('crisis_alerts',
+        where: 'patientId = ?', whereArgs: [patientId]);
+    await db.delete('interventions',
+        where: 'patientId = ?', whereArgs: [patientId]);
+    await db.delete('messages',
+        where: 'senderId = ? OR receiverId = ?',
+        whereArgs: [patientId, patientId]);
   }
 
   // ===== DAILY LOG OPERATIONS =====
@@ -545,6 +611,12 @@ class DatabaseService {
     String? language,
     String? crisisRisk,
     bool shared = false,
+    String? emotion,
+    double? emotionConfidence,
+    double? valence,
+    double? arousal,
+    String? toneSource,
+    bool toneMixed = false,
   }) async {
     final db = await database;
     await db.insert(
@@ -561,6 +633,14 @@ class DatabaseService {
         'crisisRisk': crisisRisk,
         'shared': shared ? 1 : 0,
         'sharedAt': shared ? DateTime.now().toIso8601String() : null,
+        'emotion': emotion,
+        'emotionConfidence': emotionConfidence,
+        'valence': valence,
+        'arousal': arousal,
+        'toneSource': toneSource,
+        'toneMixed': toneMixed ? 1 : 0,
+        'toneUpdatedAt':
+            emotion == null ? null : DateTime.now().toIso8601String(),
       },
     );
   }
@@ -573,6 +653,12 @@ class DatabaseService {
     double? sentimentScore,
     String? language,
     String? crisisRisk,
+    String? emotion,
+    double? emotionConfidence,
+    double? valence,
+    double? arousal,
+    String? toneSource,
+    bool? toneMixed,
   }) async {
     final db = await database;
     final values = <String, Object?>{
@@ -580,6 +666,13 @@ class DatabaseService {
       if (sentimentScore != null) 'sentimentScore': sentimentScore,
       if (language != null) 'language': language,
       if (crisisRisk != null) 'crisisRisk': crisisRisk,
+      if (emotion != null) 'emotion': emotion,
+      if (emotionConfidence != null) 'emotionConfidence': emotionConfidence,
+      if (valence != null) 'valence': valence,
+      if (arousal != null) 'arousal': arousal,
+      if (toneSource != null) 'toneSource': toneSource,
+      if (toneMixed != null) 'toneMixed': toneMixed ? 1 : 0,
+      if (emotion != null) 'toneUpdatedAt': DateTime.now().toIso8601String(),
     };
     await db.update(
       'voice_journals',
@@ -668,7 +761,8 @@ class DatabaseService {
       'crisis_alerts',
       {
         'status': status,
-        'acknowledged': status == 'resolved' || status == 'acknowledged' ? 1 : 0,
+        'acknowledged':
+            status == 'resolved' || status == 'acknowledged' ? 1 : 0,
         'acknowledgedAt': DateTime.now().toIso8601String(),
         'acknowledgedBy': acknowledgedBy,
         'notes': notes,
@@ -733,7 +827,11 @@ class DatabaseService {
     final db = await database;
     await db.update(
       'messages',
-      {'status': 'read', 'is_read': 1, 'read_at': DateTime.now().toIso8601String()},
+      {
+        'status': 'read',
+        'is_read': 1,
+        'read_at': DateTime.now().toIso8601String()
+      },
       where: 'receiverId = ? AND senderId = ?',
       whereArgs: [userId, otherUserId],
     );
@@ -827,15 +925,19 @@ class DatabaseService {
   Future<void> deleteUserData(String userId) async {
     final db = await database;
     await db.delete('daily_logs', where: 'patientId = ?', whereArgs: [userId]);
-    await db.delete('voice_journals', where: 'patientId = ?', whereArgs: [userId]);
-    await db.delete('crisis_alerts', where: 'patientId = ?', whereArgs: [userId]);
-    await db.delete('interventions', where: 'patientId = ?', whereArgs: [userId]);
+    await db
+        .delete('voice_journals', where: 'patientId = ?', whereArgs: [userId]);
+    await db
+        .delete('crisis_alerts', where: 'patientId = ?', whereArgs: [userId]);
+    await db
+        .delete('interventions', where: 'patientId = ?', whereArgs: [userId]);
     await db.delete(
       'messages',
       where: 'senderId = ? OR receiverId = ?',
       whereArgs: [userId, userId],
     );
-    await db.delete('privacy_settings', where: 'userId = ?', whereArgs: [userId]);
+    await db
+        .delete('privacy_settings', where: 'userId = ?', whereArgs: [userId]);
     await db.delete('patients', where: 'id = ?', whereArgs: [userId]);
   }
 
@@ -855,7 +957,8 @@ class DatabaseService {
     );
   }
 
-  Future<List<Appointment>> getAppointments(String userId, {bool isTherapist = false}) async {
+  Future<List<Appointment>> getAppointments(String userId,
+      {bool isTherapist = false}) async {
     final db = await database;
     final maps = await db.query(
       'appointments',
@@ -866,12 +969,13 @@ class DatabaseService {
     return maps.map((map) => Appointment.fromMap(map)).toList();
   }
 
-  Future<List<Appointment>> getUpcomingAppointments(String userId, {bool isTherapist = false}) async {
+  Future<List<Appointment>> getUpcomingAppointments(String userId,
+      {bool isTherapist = false}) async {
     final db = await database;
     final now = DateTime.now().toIso8601String();
     final maps = await db.query(
       'appointments',
-      where: isTherapist 
+      where: isTherapist
           ? 'therapistId = ? AND scheduledAt >= ? AND status = ?'
           : 'patientId = ? AND scheduledAt >= ? AND status = ?',
       whereArgs: [userId, now, 'scheduled'],
@@ -892,7 +996,8 @@ class DatabaseService {
 
   Future<void> deleteAppointment(String appointmentId) async {
     final db = await database;
-    await db.delete('appointments', where: 'id = ?', whereArgs: [appointmentId]);
+    await db
+        .delete('appointments', where: 'id = ?', whereArgs: [appointmentId]);
   }
 
   // ===== SESSION NOTE OPERATIONS =====

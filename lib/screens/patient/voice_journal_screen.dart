@@ -11,6 +11,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_card.dart';
+import '../../models/journal_tone.dart';
 import '../../services/auth_service.dart';
 import '../../services/database_service.dart';
 import '../../services/journal_transcription_service.dart';
@@ -161,6 +162,7 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
 
     final text = draft.text.trim();
     final localId = const Uuid().v4();
+    final tone = draft.tone;
 
     var savedLocally = false;
     try {
@@ -174,6 +176,13 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
         sentimentScore: draft.sentimentScore,
         language: draft.language,
         crisisRisk: draft.crisisRisk,
+        emotion: tone != null && tone.available ? tone.primary : null,
+        emotionConfidence:
+            tone != null && tone.available ? tone.confidence : null,
+        valence: tone != null && tone.available ? tone.valence : null,
+        arousal: tone != null && tone.available ? tone.arousal : null,
+        toneSource: tone?.source,
+        toneMixed: tone?.mixed ?? false,
       );
       savedLocally = true;
     } catch (e) {
@@ -207,7 +216,8 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(parts.join(' ')),
-        backgroundColor: savedLocally ? const Color(0xFF22c55e) : AppTheme.riskRed,
+        backgroundColor:
+            savedLocally ? const Color(0xFF22c55e) : AppTheme.riskRed,
         duration: const Duration(seconds: 5),
       ),
     );
@@ -223,23 +233,41 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
     required bool createOnly,
   }) async {
     final therapistId = await _authService.loadTherapistId();
-    final ref = FirebaseFirestore.instance.collection('journal_entries').doc(localId);
-    final fields = <String, dynamic>{
+    final ref =
+        FirebaseFirestore.instance.collection('journal_entries').doc(localId);
+    final tone = draft.tone;
+    final toneUsable = tone != null && tone.available;
+    // Rules allow an existing entry to change only its transcript / tone
+    // fields; the audio and ownership metadata are create-only.
+    final transcriptFields = <String, dynamic>{
       'transcript': text.isEmpty ? null : text,
-      'durationSeconds': durationSeconds,
-      'hasAudio': true,
-      'audioUploaded': false,
       if (draft.language != null) 'language': draft.language,
       if (draft.sentiment != null) 'sentiment': draft.sentiment,
       if (draft.crisisRisk != null) 'crisisRisk': draft.crisisRisk,
       if (draft.transcribed) 'transcribedAt': FieldValue.serverTimestamp(),
+      if (toneUsable) ...{
+        'emotion': tone.primary,
+        'emotionConfidence': tone.confidence,
+        'valence': tone.valence,
+        'arousal': tone.arousal,
+        'toneSource': tone.source,
+        'toneMixed': tone.mixed,
+        if (tone.modelVersion.isNotEmpty) 'toneModelVersion': tone.modelVersion,
+        'toneUpdatedAt': FieldValue.serverTimestamp(),
+      },
+    };
+    final createFields = <String, dynamic>{
+      'durationSeconds': durationSeconds,
+      'hasAudio': true,
+      'audioUploaded': false,
+      ...transcriptFields,
     };
 
     try {
       final existing = createOnly ? await ref.get() : null;
       if (existing != null && existing.exists) {
         // A transcript refresh for an entry that was already shared.
-        await ref.update(fields).timeout(const Duration(seconds: 8));
+        await ref.update(transcriptFields).timeout(const Duration(seconds: 8));
       } else {
         final write = ref.set({
           'patientId': patientId,
@@ -248,7 +276,7 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
           'text': text,
           'createdAt': FieldValue.serverTimestamp(),
           'clientCreatedAt': Timestamp.now(),
-          ...fields,
+          ...createFields,
         });
         await write.timeout(const Duration(seconds: 8));
       }
@@ -263,8 +291,9 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
         'text': text,
         'createdAt': FieldValue.serverTimestamp(),
         'clientCreatedAt': Timestamp.now(),
-        ...fields,
-      }).catchError((Object e) => debugPrint('Queued journal sync failed: $e')));
+        ...createFields,
+      }).catchError(
+          (Object e) => debugPrint('Queued journal sync failed: $e')));
       return 'It will be shared with your therapist when you are back online.';
     } catch (e) {
       debugPrint('journal_entries write failed: $e');
@@ -299,12 +328,21 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
         durationSeconds: (journal['duration'] as num?)?.toInt() ?? 0,
       );
 
+      final tone = result.tone;
+      final toneUsable = tone != null && tone.available;
+
       await _dbService.updateVoiceJournalTranscript(
         id,
         transcription: result.transcript,
         sentimentScore: result.sentimentScore,
         language: result.language,
         crisisRisk: result.crisisRisk,
+        emotion: toneUsable ? tone.primary : null,
+        emotionConfidence: toneUsable ? tone.confidence : null,
+        valence: toneUsable ? tone.valence : null,
+        arousal: toneUsable ? tone.arousal : null,
+        toneSource: tone?.source,
+        toneMixed: tone?.mixed,
       );
 
       // If the text was already shared, refresh the server copy. Rules only
@@ -320,6 +358,17 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
             'sentiment': result.sentiment,
             'crisisRisk': result.crisisRisk,
             'transcribedAt': FieldValue.serverTimestamp(),
+            if (toneUsable) ...{
+              'emotion': tone.primary,
+              'emotionConfidence': tone.confidence,
+              'valence': tone.valence,
+              'arousal': tone.arousal,
+              'toneSource': tone.source,
+              'toneMixed': tone.mixed,
+              if (tone.modelVersion.isNotEmpty)
+                'toneModelVersion': tone.modelVersion,
+              'toneUpdatedAt': FieldValue.serverTimestamp(),
+            },
           });
         } catch (e) {
           debugPrint('Shared transcript refresh failed: $e');
@@ -347,12 +396,19 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
     final text = (journal['transcription'] as String? ?? '').trim();
     if (id == null || userId == null) return;
     if (text.isEmpty) {
-      _snack('Transcribe the recording (or record again with a note) before sharing.');
+      _snack(
+          'Transcribe the recording (or record again with a note) before sharing.');
       return;
     }
 
     setState(() => _busyJournalId = id);
     try {
+      var tone = _toneFromJournalRow(journal);
+      // Older entries may have a transcript but no tone yet. Estimate it from
+      // the words (never the audio) before sharing; failure is non-fatal.
+      if (tone == null || !tone.available) {
+        tone = await _transcriptionService.analyzeText(text);
+      }
       final draft = _JournalDraft(
         text: text,
         share: true,
@@ -361,7 +417,23 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
         crisisRisk: journal['crisisRisk'] as String?,
         sentimentScore: (journal['sentimentScore'] as num?)?.toDouble() ?? 0.0,
         transcribed: true,
+        tone: tone,
       );
+      if (tone != null && tone.available) {
+        await _dbService.updateVoiceJournalTranscript(
+          id,
+          transcription: text,
+          sentimentScore: tone.valence,
+          language: journal['language'] as String?,
+          crisisRisk: journal['crisisRisk'] as String?,
+          emotion: tone.primary,
+          emotionConfidence: tone.confidence,
+          valence: tone.valence,
+          arousal: tone.arousal,
+          toneSource: tone.source,
+          toneMixed: tone.mixed,
+        );
+      }
       final status = await _saveToFirestore(
         patientId: userId,
         localId: id,
@@ -370,7 +442,8 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
         durationSeconds: (journal['duration'] as num?)?.toInt() ?? 0,
         createOnly: true,
       );
-      if (status.startsWith('Shared') || status.startsWith('You are not linked')) {
+      if (status.startsWith('Shared') ||
+          status.startsWith('You are not linked')) {
         await _dbService.markVoiceJournalShared(id);
       }
       await _loadJournals();
@@ -379,6 +452,95 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
     } finally {
       if (mounted) setState(() => _busyJournalId = null);
     }
+  }
+
+  /// Re-estimates tone from the saved transcript (text only, never audio).
+  /// Used for entries saved before tone existed, or after the patient edited
+  /// their words by hand.
+  Future<void> _analyzeTone(Map<String, dynamic> journal) async {
+    final id = journal['id'] as String?;
+    final text = (journal['transcription'] as String? ?? '').trim();
+    if (id == null) return;
+    if (text.isEmpty) {
+      _snack('Add a transcript or note before estimating tone.');
+      return;
+    }
+
+    setState(() => _busyJournalId = id);
+    try {
+      final tone = await _transcriptionService.analyzeText(
+        text,
+        sentiment: journal['sentiment'] as String?,
+      );
+      if (tone == null || !tone.available) {
+        if (mounted) {
+          _snack('Could not estimate tone right now. Please try again.');
+        }
+        return;
+      }
+
+      await _dbService.updateVoiceJournalTranscript(
+        id,
+        transcription: text,
+        sentimentScore: tone.valence,
+        emotion: tone.primary,
+        emotionConfidence: tone.confidence,
+        valence: tone.valence,
+        arousal: tone.arousal,
+        toneSource: tone.source,
+        toneMixed: tone.mixed,
+      );
+
+      if ((journal['shared'] as num?)?.toInt() == 1) {
+        try {
+          await FirebaseFirestore.instance
+              .collection('journal_entries')
+              .doc(id)
+              .update({
+            'emotion': tone.primary,
+            'emotionConfidence': tone.confidence,
+            'valence': tone.valence,
+            'arousal': tone.arousal,
+            'toneSource': tone.source,
+            'toneMixed': tone.mixed,
+            if (tone.modelVersion.isNotEmpty)
+              'toneModelVersion': tone.modelVersion,
+            'toneUpdatedAt': FieldValue.serverTimestamp(),
+          });
+        } catch (e) {
+          debugPrint('Shared tone refresh failed: $e');
+        }
+      }
+
+      await _loadJournals();
+      if (mounted) _snack('Tone updated from your words.');
+    } finally {
+      if (mounted) setState(() => _busyJournalId = null);
+    }
+  }
+
+  /// Rebuilds a [JournalTone] from the local `voice_journals` row.
+  static JournalTone? _toneFromJournalRow(Map<String, dynamic> row) {
+    final primary = row['emotion'] as String?;
+    if (primary == null || primary.isEmpty) return null;
+    final confidence =
+        ((row['emotionConfidence'] as num?)?.toDouble() ?? 0.0).clamp(0.0, 1.0);
+    final safePrimary =
+        JournalTone.labels.contains(primary) ? primary : 'neutral';
+    return JournalTone(
+      primary: safePrimary,
+      confidence: confidence.toDouble(),
+      valence: ((row['valence'] as num?)?.toDouble() ?? 0.0)
+          .clamp(-1.0, 1.0)
+          .toDouble(),
+      arousal: ((row['arousal'] as num?)?.toDouble() ?? 0.3)
+          .clamp(0.0, 1.0)
+          .toDouble(),
+      mixed: (row['toneMixed'] as num?)?.toInt() == 1,
+      emotions: [JournalEmotionScore(safePrimary, confidence.toDouble())],
+      source: (row['toneSource'] as String? ?? 'ml_model'),
+      modelVersion: '',
+    );
   }
 
   Future<void> _deleteEntry(Map<String, dynamic> journal) async {
@@ -414,7 +576,10 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
       if (path != null && path.isNotEmpty) await _deleteFileQuietly(path);
       await _dbService.deleteVoiceJournal(id);
       try {
-        await FirebaseFirestore.instance.collection('journal_entries').doc(id).delete();
+        await FirebaseFirestore.instance
+            .collection('journal_entries')
+            .doc(id)
+            .delete();
       } catch (e) {
         debugPrint('Remote journal delete failed: $e');
       }
@@ -543,15 +708,21 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
                         shape: BoxShape.circle,
                         gradient: RadialGradient(
                           colors: [
-                            (_isRecording ? AppTheme.riskRed : AppTheme.primaryIndigo)
+                            (_isRecording
+                                    ? AppTheme.riskRed
+                                    : AppTheme.primaryIndigo)
                                 .withValues(alpha: 0.8),
-                            (_isRecording ? AppTheme.riskRed : AppTheme.primaryIndigo)
+                            (_isRecording
+                                    ? AppTheme.riskRed
+                                    : AppTheme.primaryIndigo)
                                 .withValues(alpha: 0.3),
                           ],
                         ),
                         boxShadow: [
                           BoxShadow(
-                            color: (_isRecording ? AppTheme.riskRed : AppTheme.primaryIndigo)
+                            color: (_isRecording
+                                    ? AppTheme.riskRed
+                                    : AppTheme.primaryIndigo)
                                 .withValues(alpha: 0.5),
                             blurRadius: 30,
                             spreadRadius: _isRecording ? 10 : 5,
@@ -597,7 +768,8 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('Recent Entries', style: Theme.of(context).textTheme.titleLarge),
+                  Text('Recent Entries',
+                      style: Theme.of(context).textTheme.titleLarge),
                   Text(
                     '${_journals.length}',
                     style: TextStyle(color: AppColors.ink60, fontSize: 12),
@@ -621,6 +793,7 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
     final crisisRisk = journal['crisisRisk'] as String?;
     final shared = (journal['shared'] as num?)?.toInt() == 1;
     final isBusy = _busyJournalId == id;
+    final tone = _toneFromJournalRow(journal);
 
     return AppCard(
       margin: const EdgeInsets.only(bottom: 12),
@@ -632,7 +805,9 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
               GestureDetector(
                 onTap: () => _playJournal(journal['filePath'] ?? '', id),
                 child: Icon(
-                  _playingId == id && _isPlaying ? Icons.pause_circle : Icons.play_circle,
+                  _playingId == id && _isPlaying
+                      ? Icons.pause_circle
+                      : Icons.play_circle,
                   color: AppTheme.primaryIndigo,
                   size: 30,
                 ),
@@ -649,7 +824,8 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
               ),
               if (shared)
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
                     color: AppTheme.safeGreen.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(20),
@@ -664,12 +840,20 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
                 enabled: !isBusy,
                 onSelected: (action) {
                   if (action == 'transcribe') _transcribeEntry(journal);
+                  if (action == 'tone') _analyzeTone(journal);
                   if (action == 'share') _shareEntry(journal);
                   if (action == 'delete') _deleteEntry(journal);
                 },
                 itemBuilder: (_) => [
-                  const PopupMenuItem(value: 'transcribe', child: Text('Transcribe with AI')),
-                  if (!shared) const PopupMenuItem(value: 'share', child: Text('Share with therapist')),
+                  const PopupMenuItem(
+                      value: 'transcribe', child: Text('Transcribe with AI')),
+                  if (transcript.isNotEmpty &&
+                      (tone == null || !tone.available))
+                    const PopupMenuItem(
+                        value: 'tone', child: Text('Estimate tone from words')),
+                  if (!shared)
+                    const PopupMenuItem(
+                        value: 'share', child: Text('Share with therapist')),
                   const PopupMenuItem(value: 'delete', child: Text('Delete')),
                 ],
               ),
@@ -685,21 +869,31 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
                   child: CircularProgressIndicator(strokeWidth: 2),
                 ),
                 const SizedBox(width: 10),
-                Text('Transcribing…', style: TextStyle(color: AppColors.ink60, fontSize: 13)),
+                Text('Transcribing…',
+                    style: TextStyle(color: AppColors.ink60, fontSize: 13)),
               ],
             )
           else
             Text(
-              transcript.isEmpty ? 'No transcript yet — tap ⋮ to transcribe.' : transcript,
+              transcript.isEmpty
+                  ? 'No transcript yet — tap ⋮ to transcribe.'
+                  : transcript,
               maxLines: 3,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                color: transcript.isEmpty ? AppColors.ink.withValues(alpha: 0.45) : AppColors.ink70,
+                color: transcript.isEmpty
+                    ? AppColors.ink.withValues(alpha: 0.45)
+                    : AppColors.ink70,
                 fontSize: 13,
-                fontStyle: transcript.isEmpty ? FontStyle.italic : FontStyle.normal,
+                fontStyle:
+                    transcript.isEmpty ? FontStyle.italic : FontStyle.normal,
               ),
             ),
           const SizedBox(height: 8),
+          if (!isBusy && tone != null && tone.available) ...[
+            _ToneSummary(tone: tone),
+            const SizedBox(height: 8),
+          ],
           Wrap(
             spacing: 12,
             runSpacing: 4,
@@ -750,7 +944,20 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
     final parsed = DateTime.tryParse(raw?.toString() ?? '');
     if (parsed == null) return 'Unknown date';
     final local = parsed.toLocal();
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec'
+    ];
     final hh = local.hour.toString().padLeft(2, '0');
     final mm = local.minute.toString().padLeft(2, '0');
     return '${local.day} ${months[local.month - 1]} · $hh:$mm';
@@ -766,6 +973,7 @@ class _JournalDraft {
   final String? crisisRisk;
   final double sentimentScore;
   final bool transcribed;
+  final JournalTone? tone;
 
   const _JournalDraft({
     required this.text,
@@ -775,6 +983,7 @@ class _JournalDraft {
     this.crisisRisk,
     this.sentimentScore = 0.0,
     this.transcribed = false,
+    this.tone,
   });
 }
 
@@ -800,6 +1009,45 @@ class _JournalReviewSheetState extends State<_JournalReviewSheet> {
   bool _share = true;
   String? _error;
   JournalTranscription? _result;
+  JournalTone? _tone;
+  bool _analyzingTone = false;
+  Timer? _toneDebounce;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(_onTextChanged);
+  }
+
+  /// Re-estimate tone shortly after the patient stops typing. Runs on text
+  /// only; if the service is down the existing tone is kept.
+  void _onTextChanged() {
+    final text = _controller.text.trim();
+    _toneDebounce?.cancel();
+    if (text.isEmpty) {
+      if (_tone != null) setState(() => _tone = null);
+      return;
+    }
+    _toneDebounce = Timer(const Duration(milliseconds: 900), () {
+      _analyzeTone(text);
+    });
+  }
+
+  Future<void> _analyzeTone(String text) async {
+    if (_analyzingTone) return;
+    if (mounted) setState(() => _analyzingTone = true);
+    try {
+      final tone = await widget.transcriptionService.analyzeText(
+        text,
+        sentiment: _result?.sentiment,
+        emotions: _result?.emotions,
+      );
+      if (!mounted) return;
+      if (tone != null && tone.available) setState(() => _tone = tone);
+    } finally {
+      if (mounted) setState(() => _analyzingTone = false);
+    }
+  }
 
   Future<void> _transcribe() async {
     setState(() {
@@ -813,7 +1061,10 @@ class _JournalReviewSheetState extends State<_JournalReviewSheet> {
       );
       if (!mounted) return;
       _controller.text = result.transcript;
-      setState(() => _result = result);
+      setState(() {
+        _result = result;
+        if (result.tone != null && result.tone!.available) _tone = result.tone;
+      });
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -836,14 +1087,17 @@ class _JournalReviewSheetState extends State<_JournalReviewSheet> {
         language: result?.language,
         sentiment: result?.sentiment,
         crisisRisk: result?.crisisRisk,
-        sentimentScore: result?.sentimentScore ?? 0.0,
+        sentimentScore: _tone?.valence ?? result?.sentimentScore ?? 0.0,
         transcribed: result != null,
+        tone: _tone ?? result?.tone,
       ),
     );
   }
 
   @override
   void dispose() {
+    _toneDebounce?.cancel();
+    _controller.removeListener(_onTextChanged);
     _controller.dispose();
     super.dispose();
   }
@@ -851,6 +1105,7 @@ class _JournalReviewSheetState extends State<_JournalReviewSheet> {
   @override
   Widget build(BuildContext context) {
     final result = _result;
+    final tone = _tone ?? result?.tone;
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
 
     return Padding(
@@ -869,7 +1124,8 @@ class _JournalReviewSheetState extends State<_JournalReviewSheet> {
                   ),
                 ),
                 Text(
-                  _VoiceJournalScreenState._formatDuration(widget.durationSeconds),
+                  _VoiceJournalScreenState._formatDuration(
+                      widget.durationSeconds),
                   style: TextStyle(color: AppColors.ink60, fontSize: 13),
                 ),
               ],
@@ -877,7 +1133,8 @@ class _JournalReviewSheetState extends State<_JournalReviewSheet> {
             const SizedBox(height: 4),
             Text(
               'AI transcription is optional. You can edit the text before saving.',
-              style: TextStyle(color: AppColors.ink.withValues(alpha: 0.55), fontSize: 12),
+              style: TextStyle(
+                  color: AppColors.ink.withValues(alpha: 0.55), fontSize: 12),
             ),
             const SizedBox(height: 16),
             TextField(
@@ -887,7 +1144,8 @@ class _JournalReviewSheetState extends State<_JournalReviewSheet> {
               enabled: !_transcribing,
               style: const TextStyle(height: 1.4),
               decoration: const InputDecoration(
-                hintText: 'Your words will appear here after transcription — or type a note.',
+                hintText:
+                    'Your words will appear here after transcription — or type a note.',
                 border: OutlineInputBorder(),
               ),
             ),
@@ -922,10 +1180,14 @@ class _JournalReviewSheetState extends State<_JournalReviewSheet> {
                 spacing: 8,
                 runSpacing: 6,
                 children: [
-                  _Chip(icon: Icons.translate, label: result.language.toUpperCase()),
+                  _Chip(
+                      icon: Icons.translate,
+                      label: result.language.toUpperCase()),
                   _Chip(icon: Icons.mood, label: result.sentimentLabel),
                   if (result.emotions.isNotEmpty)
-                    _Chip(icon: Icons.psychology_alt, label: result.emotions.take(3).join(', ')),
+                    _Chip(
+                        icon: Icons.psychology_alt,
+                        label: result.emotions.take(3).join(', ')),
                 ],
               ),
               if (result.isHighRisk) ...[
@@ -935,15 +1197,37 @@ class _JournalReviewSheetState extends State<_JournalReviewSheet> {
                   decoration: BoxDecoration(
                     color: AppTheme.riskRed.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: AppTheme.riskRed.withValues(alpha: 0.5)),
+                    border: Border.all(
+                        color: AppTheme.riskRed.withValues(alpha: 0.5)),
                   ),
                   child: Text(
                     'This sounds really heavy. If you are in danger, call 112 now or '
                     'Tele-MANAS 14416 (free, 24×7). You are not alone.',
-                    style: TextStyle(color: AppTheme.riskRed, fontSize: 12, height: 1.4),
+                    style: TextStyle(
+                        color: AppTheme.riskRed, fontSize: 12, height: 1.4),
                   ),
                 ),
               ],
+            ],
+            if (tone != null && tone.available) ...[
+              const SizedBox(height: 12),
+              _ToneSummary(tone: tone),
+            ] else if (_analyzingTone) ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Reading the tone of your words…',
+                    style: TextStyle(color: AppColors.ink60, fontSize: 12),
+                  ),
+                ],
+              ),
             ],
             const SizedBox(height: 8),
             CheckboxListTile(
@@ -958,7 +1242,8 @@ class _JournalReviewSheetState extends State<_JournalReviewSheet> {
             const SizedBox(height: 4),
             Text(
               'Transcription is used once to convert speech to text. The recording is '
-              'not stored on our servers.',
+              'not stored on our servers. Tone is estimated from your words only — '
+              'never from your voice — and is not a diagnosis.',
               style: TextStyle(
                 color: AppColors.ink.withValues(alpha: 0.4),
                 fontSize: 11,
@@ -992,24 +1277,151 @@ class _JournalReviewSheetState extends State<_JournalReviewSheet> {
   }
 }
 
-class _Chip extends StatelessWidget {
-  final IconData icon;
-  final String label;
+/// Compact, non-diagnostic tone readout: emotion + mood + tension.
+class _ToneSummary extends StatelessWidget {
+  final JournalTone tone;
 
-  const _Chip({required this.icon, required this.label});
+  const _ToneSummary({required this.tone});
+
+  Color get _accent {
+    switch (tone.primary) {
+      case 'happy':
+      case 'hopeful':
+      case 'calm':
+        return AppTheme.safeGreen;
+      case 'anxious':
+      case 'angry':
+        return AppTheme.riskRed;
+      case 'neutral':
+        return AppColors.ink60;
+      default:
+        return AppTheme.warningAmber;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            _Chip(
+              icon: Icons.mood,
+              label: '${tone.emoji} ${tone.label}',
+              color: _accent,
+            ),
+            _Chip(icon: Icons.insights, label: 'Mood: ${tone.moodLabel}'),
+            _Chip(icon: Icons.bolt, label: 'Tension: ${tone.tensionLabel}'),
+            if (tone.mixed)
+              const _Chip(icon: Icons.merge, label: 'Mixed feelings'),
+          ],
+        ),
+        const SizedBox(height: 8),
+        _ToneMeter(
+          label: 'Mood',
+          value: tone.moodPercent,
+          color: _accent,
+          lowLabel: 'Low',
+          highLabel: 'Good',
+        ),
+        const SizedBox(height: 6),
+        _ToneMeter(
+          label: 'Tension',
+          value: tone.tensionPercent,
+          color: tone.tensionPercent >= 60 ? AppTheme.riskRed : AppColors.info,
+          lowLabel: 'Calm',
+          highLabel: 'Tense',
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Estimated from your words, not your voice. Not a diagnosis.',
+          style: TextStyle(
+            color: AppColors.ink.withValues(alpha: 0.4),
+            fontSize: 10,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ToneMeter extends StatelessWidget {
+  final String label;
+  final double value;
+  final Color color;
+  final String lowLabel;
+  final String highLabel;
+
+  const _ToneMeter({
+    required this.label,
+    required this.value,
+    required this.color,
+    required this.lowLabel,
+    required this.highLabel,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        SizedBox(
+          width: 56,
+          child: Text(
+            label,
+            style: TextStyle(color: AppColors.ink60, fontSize: 11),
+          ),
+        ),
+        Expanded(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: (value / 100).clamp(0.0, 1.0),
+              minHeight: 6,
+              backgroundColor: AppColors.ink12,
+              valueColor: AlwaysStoppedAnimation<Color>(color),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        SizedBox(
+          width: 96,
+          child: Text(
+            '$lowLabel ↔ $highLabel',
+            textAlign: TextAlign.right,
+            style: TextStyle(
+              color: AppColors.ink.withValues(alpha: 0.4),
+              fontSize: 10,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Chip extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color? color;
+
+  const _Chip({required this.icon, required this.label, this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = color ?? AppTheme.primaryIndigo;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: AppTheme.primaryIndigo.withValues(alpha: 0.14),
+        color: accent.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(20),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 13, color: AppTheme.primaryIndigo),
+          Icon(icon, size: 13, color: accent),
           const SizedBox(width: 5),
           Text(label, style: const TextStyle(fontSize: 11)),
         ],

@@ -8,9 +8,11 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../core/theme/app_theme.dart';
+import '../../models/journal_tone.dart';
 import '../../models/patient.dart';
 import '../../services/auth_service.dart';
-import '../../services/ml_analysis_service.dart' show MLAnalysisService, MentalHealthAnalysis;
+import '../../services/ml_analysis_service.dart'
+    show MLAnalysisService, MentalHealthAnalysis;
 import 'appointments_screen.dart';
 import 'patient_medications_screen.dart';
 import 'session_notes_screen.dart';
@@ -65,8 +67,10 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
     super.initState();
     _current = widget.patient;
     final firestore = FirebaseFirestore.instance;
-    _userStream = firestore.collection('users').doc(widget.patient.id).snapshots();
-    _logsStream = DailyLogSource.scopedQuery(widget.patient.id).limit(30).snapshots();
+    _userStream =
+        firestore.collection('users').doc(widget.patient.id).snapshots();
+    _logsStream =
+        DailyLogSource.scopedQuery(widget.patient.id).limit(30).snapshots();
     final therapistId = _authService.currentUserId;
     if (therapistId != null) {
       _journalStream = firestore
@@ -84,7 +88,8 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
     setState(() => _analysisLoading = true);
     try {
       // Reads Firestore daily_logs through DailyLogSource (therapist-scoped).
-      final logs = await DailyLogSource().getDailyLogs(widget.patient.id, limit: 30);
+      final logs =
+          await DailyLogSource().getDailyLogs(widget.patient.id, limit: 30);
       MentalHealthAnalysis? analysis;
       if (logs.length >= 3) {
         analysis = await _mlService.analyzePatientHealth(widget.patient.id);
@@ -109,7 +114,8 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
         final data = userSnap.data?.data();
         if (data != null) {
           _userData = data;
-          _current = Patient.fromFirestore(widget.patient.id, data, fallbackName: widget.patient.name);
+          _current = Patient.fromFirestore(widget.patient.id, data,
+              fallbackName: widget.patient.name);
         }
         final patient = _current;
 
@@ -126,7 +132,8 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
                       if (patient.age > 0) '${patient.age} years',
                       if (patient.email.isNotEmpty) patient.email,
                     ].join(' • '),
-                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.normal),
+                    style: const TextStyle(
+                        fontSize: 11, fontWeight: FontWeight.normal),
                   ),
               ],
             ),
@@ -134,7 +141,8 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
               IconButton(
                 icon: const Icon(Icons.summarize_outlined),
                 tooltip: 'Pre-session brief',
-                onPressed: () => showSessionBriefSheet(context, patientId: widget.patient.id),
+                onPressed: () => showSessionBriefSheet(context,
+                    patientId: widget.patient.id),
               ),
               IconButton(
                 icon: const Icon(Icons.assignment_turned_in_outlined),
@@ -197,12 +205,14 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
     );
   }
 
-  Widget _buildBody(AsyncSnapshot<DocumentSnapshot<Map<String, dynamic>>> userSnap) {
+  Widget _buildBody(
+      AsyncSnapshot<DocumentSnapshot<Map<String, dynamic>>> userSnap) {
     if (userSnap.hasError) {
       return _ErrorPanel(
         message: _firestoreErrorText(
           userSnap.error,
-          permissionText: 'You do not have access to this patient. They may be linked to another therapist.',
+          permissionText:
+              'You do not have access to this patient. They may be linked to another therapist.',
         ),
       );
     }
@@ -210,7 +220,8 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
       return const Center(child: CircularProgressIndicator());
     }
     if (!userSnap.data!.exists) {
-      return const _ErrorPanel(message: 'This patient account no longer exists.');
+      return const _ErrorPanel(
+          message: 'This patient account no longer exists.');
     }
 
     return RefreshIndicator(
@@ -277,7 +288,8 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
   // patient's user doc a therapist may write).
   // ---------------------------------------------------------------------------
 
-  ({double hrHigh, double hrLow, double sleepLow, bool isDefault}) _thresholds() {
+  ({double hrHigh, double hrLow, double sleepLow, bool isDefault})
+      _thresholds() {
     final t = _userData['vitalThresholds'];
     double pick(String key, double fallback) {
       if (t is Map && t[key] is num) return (t[key] as num).toDouble();
@@ -294,7 +306,8 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
 
   Widget _buildThresholdsCard() {
     final t = _thresholds();
-    String fmt(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);
+    String fmt(double v) =>
+        v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);
     return Card(
       color: AppTheme.cardDark,
       child: Padding(
@@ -308,14 +321,19 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    t.isDefault ? 'Vital alert thresholds (defaults)' : 'Vital alert thresholds',
-                    style: TextStyle(color: AppColors.ink, fontWeight: FontWeight.bold),
+                    t.isDefault
+                        ? 'Vital alert thresholds (defaults)'
+                        : 'Vital alert thresholds',
+                    style: TextStyle(
+                        color: AppColors.ink, fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     'Heart rate: alert below ${fmt(t.hrLow)} or above ${fmt(t.hrHigh)} bpm\n'
                     'Sleep: alert below ${fmt(t.sleepLow)} h',
-                    style: TextStyle(color: AppColors.ink.withValues(alpha: 0.7), fontSize: 12),
+                    style: TextStyle(
+                        color: AppColors.ink.withValues(alpha: 0.7),
+                        fontSize: 12),
                   ),
                 ],
               ),
@@ -335,16 +353,21 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
     final t = _thresholds();
     final result = await showDialog<Map<String, num>>(
       context: context,
-      builder: (_) => _ThresholdsDialog(hrHigh: t.hrHigh, hrLow: t.hrLow, sleepLow: t.sleepLow),
+      builder: (_) => _ThresholdsDialog(
+          hrHigh: t.hrHigh, hrLow: t.hrLow, sleepLow: t.sleepLow),
     );
     if (result == null || !mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     try {
       // update() of exactly one field; rules reject anything else.
-      await FirebaseFirestore.instance.collection('users').doc(widget.patient.id).update({
+      await FirebaseFirestore.instance
+          .collection('users')
+          .doc(widget.patient.id)
+          .update({
         'vitalThresholds': result,
       });
-      messenger.showSnackBar(const SnackBar(content: Text('Vital thresholds saved.')));
+      messenger.showSnackBar(
+          const SnackBar(content: Text('Vital thresholds saved.')));
     } catch (error) {
       messenger.showSnackBar(
         SnackBar(
@@ -389,7 +412,9 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
     final phq = _userData['latestPhq9'];
     final phqTotal = phq is Map ? phq['total'] : _userData['latestPhq9Score'];
     final phqSeverity = phq is Map ? phq['severity']?.toString() : null;
-    final phqAt = phq is Map ? _toDate(phq['at']) : _toDate(_userData['latestAssessmentAt']);
+    final phqAt = phq is Map
+        ? _toDate(phq['at'])
+        : _toDate(_userData['latestAssessmentAt']);
 
     return Card(
       color: AppTheme.cardDark,
@@ -403,11 +428,15 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
                 Expanded(
                   child: Text(
                     'Check-in wellbeing indicator',
-                    style: TextStyle(color: AppColors.ink, fontSize: 16, fontWeight: FontWeight.bold),
+                    style: TextStyle(
+                        color: AppColors.ink,
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold),
                   ),
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   decoration: BoxDecoration(
                     color: riskColor.withValues(alpha: 0.2),
                     borderRadius: BorderRadius.circular(12),
@@ -415,7 +444,10 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
                   ),
                   child: Text(
                     riskLabel,
-                    style: TextStyle(color: riskColor, fontWeight: FontWeight.bold, fontSize: 12),
+                    style: TextStyle(
+                        color: riskColor,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12),
                   ),
                 ),
               ],
@@ -454,16 +486,19 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
                   ? 'Check-in wellbeing indicator: — (no check-in yet)'
                   : 'Check-in wellbeing indicator ${risk.round()}/100 (higher = more strain reported)',
               textAlign: TextAlign.center,
-              style: TextStyle(color: AppColors.ink.withValues(alpha: 0.75), fontSize: 13),
+              style: TextStyle(
+                  color: AppColors.ink.withValues(alpha: 0.75), fontSize: 13),
             ),
             Text(
               'Self-report heuristic; early-warning only, not diagnostic.',
-              style: TextStyle(color: AppColors.ink.withValues(alpha: 0.5), fontSize: 11),
+              style: TextStyle(
+                  color: AppColors.ink.withValues(alpha: 0.5), fontSize: 11),
             ),
             if (wellbeing != null)
               Text(
                 'Wellbeing ${wellbeing.round()}/100',
-                style: TextStyle(color: AppColors.ink.withValues(alpha: 0.75), fontSize: 13),
+                style: TextStyle(
+                    color: AppColors.ink.withValues(alpha: 0.75), fontSize: 13),
               ),
             if (phqTotal is num)
               Text(
@@ -471,14 +506,19 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
                 '${phqSeverity == null ? '' : ' ($phqSeverity)'}'
                 '${phqAt == null ? '' : ' • ${_formatDate(phqAt)}'}',
                 style: TextStyle(
-                  color: phqTotal >= 20 ? AppTheme.riskRed : AppColors.ink.withValues(alpha: 0.75),
+                  color: phqTotal >= 20
+                      ? AppTheme.riskRed
+                      : AppColors.ink.withValues(alpha: 0.75),
                   fontSize: 13,
                 ),
               ),
             const SizedBox(height: 6),
             Text(
-              lastCheckIn == null ? 'Last check-in: never' : 'Last check-in: ${_formatDate(lastCheckIn)}',
-              style: TextStyle(color: AppColors.ink.withValues(alpha: 0.6), fontSize: 13),
+              lastCheckIn == null
+                  ? 'Last check-in: never'
+                  : 'Last check-in: ${_formatDate(lastCheckIn)}',
+              style: TextStyle(
+                  color: AppColors.ink.withValues(alpha: 0.6), fontSize: 13),
             ),
           ],
         ),
@@ -488,7 +528,7 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
 
   Widget _buildMLAnalysisCard() {
     final analysis = _analysis!;
-    
+
     return Card(
       color: AppTheme.cardDark,
       child: Padding(
@@ -503,21 +543,27 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
                 Expanded(
                   child: Text(
                     'Check-in trend (early warning, not diagnostic)',
-                    style: TextStyle(color: AppColors.ink, fontSize: 16, fontWeight: FontWeight.bold),
+                    style: TextStyle(
+                        color: AppColors.ink,
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold),
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 16),
-            _buildAnalysisRow('Check-in trend', analysis.trendDirection, _getTrendIcon(analysis.trendDirection)),
+            _buildAnalysisRow('Check-in trend', analysis.trendDirection,
+                _getTrendIcon(analysis.trendDirection)),
             _buildAnalysisRow(
               'Check-ins analysed',
               '${analysis.detailedMetrics['dataPoints'] ?? '—'}',
               Icons.event_note_rounded,
             ),
             if (analysis.anomalyDetected)
-              _buildAnalysisRow('Pattern change', 'Detected', Icons.warning, color: AppTheme.warningAmber),
-            if (analysis.anomalyDetected && analysis.anomalyDescription.isNotEmpty)
+              _buildAnalysisRow('Pattern change', 'Detected', Icons.warning,
+                  color: AppTheme.warningAmber),
+            if (analysis.anomalyDetected &&
+                analysis.anomalyDescription.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(left: 24, bottom: 8),
                 child: Text(
@@ -530,7 +576,8 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
               'Statistical summary of the patient\'s self-reported check-ins (moving averages and '
               'slope). It is not a prediction of clinical outcome, a diagnosis, or a treatment '
               'recommendation.',
-              style: TextStyle(color: AppColors.ink.withValues(alpha: 0.5), fontSize: 11),
+              style: TextStyle(
+                  color: AppColors.ink.withValues(alpha: 0.5), fontSize: 11),
             ),
           ],
         ),
@@ -538,16 +585,23 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
     );
   }
 
-  Widget _buildAnalysisRow(String label, String value, IconData icon, {Color? color}) {
+  Widget _buildAnalysisRow(String label, String value, IconData icon,
+      {Color? color}) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Row(
         children: [
-          Icon(icon, size: 16, color: color ?? AppColors.ink.withValues(alpha: 0.5)),
+          Icon(icon,
+              size: 16, color: color ?? AppColors.ink.withValues(alpha: 0.5)),
           const SizedBox(width: 8),
-          Text('$label:', style: TextStyle(color: AppColors.ink70, fontSize: 13)),
+          Text('$label:',
+              style: TextStyle(color: AppColors.ink70, fontSize: 13)),
           const SizedBox(width: 8),
-          Text(value, style: TextStyle(color: color ?? AppColors.ink, fontSize: 13, fontWeight: FontWeight.w500)),
+          Text(value,
+              style: TextStyle(
+                  color: color ?? AppColors.ink,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500)),
         ],
       ),
     );
@@ -565,7 +619,8 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
       children: [
         Text(
           'Clinical Tools',
-          style: TextStyle(color: AppColors.ink, fontSize: 18, fontWeight: FontWeight.bold),
+          style: TextStyle(
+              color: AppColors.ink, fontSize: 18, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 12),
         GridView.count(
@@ -646,7 +701,8 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
     );
   }
 
-  Widget _buildActionCard(String title, IconData icon, Color color, VoidCallback onTap) {
+  Widget _buildActionCard(
+      String title, IconData icon, Color color, VoidCallback onTap) {
     return Card(
       color: AppTheme.cardDark,
       child: InkWell(
@@ -661,7 +717,10 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
               Text(
                 title,
                 textAlign: TextAlign.center,
-                style: TextStyle(color: AppColors.ink, fontSize: 13, fontWeight: FontWeight.w500),
+                style: TextStyle(
+                    color: AppColors.ink,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500),
               ),
             ],
           ),
@@ -676,7 +735,8 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
       children: [
         Text(
           'Check-in History',
-          style: TextStyle(color: AppColors.ink, fontSize: 18, fontWeight: FontWeight.bold),
+          style: TextStyle(
+              color: AppColors.ink, fontSize: 18, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 12),
         StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
@@ -700,7 +760,8 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Column(
-                  children: docs.map((d) => _buildTimelineItem(d.data())).toList(),
+                  children:
+                      docs.map((d) => _buildTimelineItem(d.data())).toList(),
                 ),
               ),
             );
@@ -714,9 +775,12 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
   /// 1..5 scale (1 = great .. 5 = worst); shown as 0..10 where 10 = best,
   /// matching the dashboard mood chart. `riskScore` is 0..100.
   Widget _buildTimelineItem(Map<String, dynamic> log) {
-    final risk = (log['riskScore'] is num) ? (log['riskScore'] as num).toDouble() : null;
-    final moodScore = (log['moodScore'] is num) ? (log['moodScore'] as num).toDouble() : null;
-    final mood10 = moodScore == null ? null : ((5 - moodScore.clamp(1.0, 5.0)) / 4) * 10;
+    final risk =
+        (log['riskScore'] is num) ? (log['riskScore'] as num).toDouble() : null;
+    final moodScore =
+        (log['moodScore'] is num) ? (log['moodScore'] as num).toDouble() : null;
+    final mood10 =
+        moodScore == null ? null : ((5 - moodScore.clamp(1.0, 5.0)) / 4) * 10;
     final color = risk == null
         ? AppColors.ink54
         : risk >= 75
@@ -729,7 +793,8 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
     final when = _toDate(log['timestamp']);
     final note = (log['optionalNote'] ?? '').toString().trim();
     final details = <String>[
-      if (log['mood'] != null) 'Mood: ${log['mood']}${mood10 == null ? '' : ' (${mood10.toStringAsFixed(1)}/10)'}',
+      if (log['mood'] != null)
+        'Mood: ${log['mood']}${mood10 == null ? '' : ' (${mood10.toStringAsFixed(1)}/10)'}',
       if (log['sleep'] != null) 'Sleep: ${log['sleep']}',
       if (log['energy'] != null) 'Energy: ${log['energy']}',
       'Check-in indicator: ${risk == null ? '—' : '${risk.round()}/100'}',
@@ -760,13 +825,19 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  when == null ? 'Pending sync' : DateFormat('MMM dd, yyyy • HH:mm').format(when.toLocal()),
-                  style: TextStyle(color: AppColors.ink, fontWeight: FontWeight.w500),
+                  when == null
+                      ? 'Pending sync'
+                      : DateFormat('MMM dd, yyyy • HH:mm')
+                          .format(when.toLocal()),
+                  style: TextStyle(
+                      color: AppColors.ink, fontWeight: FontWeight.w500),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   details.isEmpty ? 'No details recorded' : details.join(' • '),
-                  style: TextStyle(color: AppColors.ink.withValues(alpha: 0.7), fontSize: 12),
+                  style: TextStyle(
+                      color: AppColors.ink.withValues(alpha: 0.7),
+                      fontSize: 12),
                 ),
                 if (note.isNotEmpty) ...[
                   const SizedBox(height: 4),
@@ -798,7 +869,8 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
       children: [
         Text(
           'Journal Entries',
-          style: TextStyle(color: AppColors.ink, fontSize: 18, fontWeight: FontWeight.bold),
+          style: TextStyle(
+              color: AppColors.ink, fontSize: 18, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 12),
         if (stream == null)
@@ -808,7 +880,8 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
             stream: stream,
             builder: (context, snapshot) {
               if (snapshot.hasError) {
-                return _ErrorPanel(message: _firestoreErrorText(snapshot.error));
+                return _ErrorPanel(
+                    message: _firestoreErrorText(snapshot.error));
               }
               if (!snapshot.hasData) {
                 return const Padding(
@@ -830,12 +903,16 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
   }
 
   Widget _buildJournalItem(Map<String, dynamic> entry) {
-    final when = _toDate(entry['createdAt']) ?? _toDate(entry['clientCreatedAt']);
+    final when =
+        _toDate(entry['createdAt']) ?? _toDate(entry['clientCreatedAt']);
     final text = (entry['transcript'] ?? entry['text'] ?? '').toString().trim();
     final mood = entry['mood']?.toString();
     final duration = entry['durationSeconds'];
+    final tone = _toneFromJournalEntry(entry);
     final meta = <String>[
-      when == null ? 'Pending sync' : DateFormat('MMM dd, yyyy • HH:mm').format(when.toLocal()),
+      when == null
+          ? 'Pending sync'
+          : DateFormat('MMM dd, yyyy • HH:mm').format(when.toLocal()),
       if (mood != null && mood.isNotEmpty) 'Mood: $mood',
       if (duration is num && duration > 0) '${duration.round()} s recording',
     ];
@@ -849,12 +926,15 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
           children: [
             Row(
               children: [
-                Icon(Icons.mic_rounded, color: AppTheme.primaryIndigo, size: 16),
+                Icon(Icons.mic_rounded,
+                    color: AppTheme.primaryIndigo, size: 16),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
                     meta.join(' • '),
-                    style: TextStyle(color: AppColors.ink.withValues(alpha: 0.6), fontSize: 12),
+                    style: TextStyle(
+                        color: AppColors.ink.withValues(alpha: 0.6),
+                        fontSize: 12),
                   ),
                 ),
               ],
@@ -864,10 +944,90 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
               text.isEmpty ? '(no transcript)' : text,
               style: TextStyle(color: AppColors.ink, fontSize: 13),
             ),
+            if (tone != null && tone.available) ...[
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  _TonePill(
+                    icon: Icons.mood,
+                    label: '${tone.emoji} ${tone.label}',
+                    accent: _toneAccent(tone),
+                  ),
+                  _TonePill(
+                    icon: Icons.insights,
+                    label: 'Mood: ${tone.moodLabel}',
+                    accent: AppColors.info,
+                  ),
+                  _TonePill(
+                    icon: Icons.bolt,
+                    label: 'Tension: ${tone.tensionLabel}',
+                    accent: tone.tensionPercent >= 60
+                        ? AppTheme.riskRed
+                        : AppColors.info,
+                  ),
+                  if (tone.mixed)
+                    _TonePill(
+                      icon: Icons.merge,
+                      label: 'Mixed feelings',
+                      accent: AppTheme.warningAmber,
+                    ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Tone estimated from the patient’s words. Not a diagnosis.',
+                style: TextStyle(
+                  color: AppColors.ink.withValues(alpha: 0.4),
+                  fontSize: 10,
+                ),
+              ),
+            ],
           ],
         ),
       ),
     );
+  }
+
+  /// Tone metadata is written by the patient app; older entries have none.
+  static JournalTone? _toneFromJournalEntry(Map<String, dynamic> entry) {
+    final primary = entry['emotion']?.toString();
+    if (primary == null || primary.isEmpty) return null;
+    final confidence = ((entry['emotionConfidence'] as num?)?.toDouble() ?? 0.0)
+        .clamp(0.0, 1.0);
+    final safePrimary =
+        JournalTone.labels.contains(primary) ? primary : 'neutral';
+    return JournalTone(
+      primary: safePrimary,
+      confidence: confidence.toDouble(),
+      valence: ((entry['valence'] as num?)?.toDouble() ?? 0.0)
+          .clamp(-1.0, 1.0)
+          .toDouble(),
+      arousal: ((entry['arousal'] as num?)?.toDouble() ?? 0.3)
+          .clamp(0.0, 1.0)
+          .toDouble(),
+      mixed: entry['toneMixed'] == true,
+      emotions: [JournalEmotionScore(safePrimary, confidence.toDouble())],
+      source: entry['toneSource']?.toString() ?? 'ml_model',
+      modelVersion: entry['toneModelVersion']?.toString() ?? '',
+    );
+  }
+
+  static Color _toneAccent(JournalTone tone) {
+    switch (tone.primary) {
+      case 'happy':
+      case 'hopeful':
+      case 'calm':
+        return AppTheme.safeGreen;
+      case 'anxious':
+      case 'angry':
+        return AppTheme.riskRed;
+      case 'neutral':
+        return AppColors.ink60;
+      default:
+        return AppTheme.warningAmber;
+    }
   }
 
   Widget _mutedCard(String text) {
@@ -876,7 +1036,8 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
       child: Padding(
         padding: const EdgeInsets.all(32),
         child: Center(
-          child: Text(text, style: TextStyle(color: AppColors.ink.withValues(alpha: 0.5))),
+          child: Text(text,
+              style: TextStyle(color: AppColors.ink.withValues(alpha: 0.5))),
         ),
       ),
     );
@@ -891,7 +1052,8 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
           children: [
             Icon(Icons.picture_as_pdf, color: AppTheme.riskRed),
             SizedBox(width: 8),
-            Text('Export Patient Report', style: TextStyle(color: AppColors.ink)),
+            Text('Export Patient Report',
+                style: TextStyle(color: AppColors.ink)),
           ],
         ),
         content: Text(
@@ -915,7 +1077,8 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
               Navigator.pop(context);
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(
-                  content: Text('📄 PDF export feature will be available after adding pdf package'),
+                  content: Text(
+                      '📄 PDF export feature will be available after adding pdf package'),
                   duration: Duration(seconds: 3),
                 ),
               );
@@ -933,7 +1096,9 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
     final now = DateTime.now();
     final diff = now.difference(date);
 
-    if (diff.inDays == 0) return 'Today ${DateFormat('HH:mm').format(date.toLocal())}';
+    if (diff.inDays == 0) {
+      return 'Today ${DateFormat('HH:mm').format(date.toLocal())}';
+    }
     if (diff.inDays == 1) return 'Yesterday';
     if (diff.inDays < 7) return '${diff.inDays} days ago';
     return DateFormat('MMM dd, yyyy').format(date.toLocal());
@@ -945,6 +1110,38 @@ DateTime? _toDate(dynamic value) {
   if (value is DateTime) return value;
   if (value is String) return DateTime.tryParse(value);
   return null;
+}
+
+/// Read-only tone pill used in the therapist journal timeline.
+class _TonePill extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color accent;
+
+  const _TonePill({
+    required this.icon,
+    required this.label,
+    required this.accent,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 12, color: accent),
+          const SizedBox(width: 4),
+          Text(label, style: const TextStyle(fontSize: 11)),
+        ],
+      ),
+    );
+  }
 }
 
 String _firestoreErrorText(Object? error, {String? permissionText}) {
@@ -983,7 +1180,8 @@ class _ErrorPanel extends StatelessWidget {
         children: [
           Icon(Icons.error_outline_rounded, color: AppTheme.riskRed),
           const SizedBox(width: 10),
-          Expanded(child: Text(message, style: TextStyle(color: AppColors.ink))),
+          Expanded(
+              child: Text(message, style: TextStyle(color: AppColors.ink))),
         ],
       ),
     );
@@ -997,7 +1195,8 @@ class _ThresholdsDialog extends StatefulWidget {
   final double hrLow;
   final double sleepLow;
 
-  const _ThresholdsDialog({required this.hrHigh, required this.hrLow, required this.sleepLow});
+  const _ThresholdsDialog(
+      {required this.hrHigh, required this.hrLow, required this.sleepLow});
 
   @override
   State<_ThresholdsDialog> createState() => _ThresholdsDialogState();
@@ -1012,7 +1211,8 @@ class _ThresholdsDialogState extends State<_ThresholdsDialog> {
   @override
   void initState() {
     super.initState();
-    String fmt(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);
+    String fmt(double v) =>
+        v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);
     _hrHigh = TextEditingController(text: fmt(widget.hrHigh));
     _hrLow = TextEditingController(text: fmt(widget.hrLow));
     _sleepLow = TextEditingController(text: fmt(widget.sleepLow));
@@ -1037,7 +1237,8 @@ class _ThresholdsDialogState extends State<_ThresholdsDialog> {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     final hrHigh = double.parse(_hrHigh.text.trim()).round();
     final hrLow = double.parse(_hrLow.text.trim()).round();
-    final sleepLow = double.parse(double.parse(_sleepLow.text.trim()).toStringAsFixed(1));
+    final sleepLow =
+        double.parse(double.parse(_sleepLow.text.trim()).toStringAsFixed(1));
     Navigator.pop<Map<String, num>>(context, {
       'heartRateHigh': hrHigh,
       'heartRateLow': hrLow,
@@ -1053,7 +1254,8 @@ class _ThresholdsDialogState extends State<_ThresholdsDialog> {
         );
     return AlertDialog(
       backgroundColor: AppTheme.cardDark,
-      title: Text('Vital alert thresholds', style: TextStyle(color: AppColors.ink)),
+      title: Text('Vital alert thresholds',
+          style: TextStyle(color: AppColors.ink)),
       content: Form(
         key: _formKey,
         child: SingleChildScrollView(
@@ -1062,7 +1264,8 @@ class _ThresholdsDialogState extends State<_ThresholdsDialog> {
             children: [
               TextFormField(
                 controller: _hrHigh,
-                keyboardType: const TextInputType.numberWithOptions(decimal: false),
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: false),
                 style: TextStyle(color: AppColors.ink),
                 decoration: deco('Heart rate HIGH (bpm)'),
                 validator: (v) {
@@ -1077,14 +1280,16 @@ class _ThresholdsDialogState extends State<_ThresholdsDialog> {
               ),
               TextFormField(
                 controller: _hrLow,
-                keyboardType: const TextInputType.numberWithOptions(decimal: false),
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: false),
                 style: TextStyle(color: AppColors.ink),
                 decoration: deco('Heart rate LOW (bpm)'),
                 validator: (v) => _range(v, 25, 90, 'bpm'),
               ),
               TextFormField(
                 controller: _sleepLow,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
                 style: TextStyle(color: AppColors.ink),
                 decoration: deco('Sleep LOW (hours per night)'),
                 validator: (v) => _range(v, 0, 12, 'h'),
@@ -1092,7 +1297,8 @@ class _ThresholdsDialogState extends State<_ThresholdsDialog> {
               const SizedBox(height: 12),
               Text(
                 'Out-of-range readings create a crisis alert (30 min cooldown per vital).',
-                style: TextStyle(color: AppColors.ink.withValues(alpha: 0.6), fontSize: 12),
+                style: TextStyle(
+                    color: AppColors.ink.withValues(alpha: 0.6), fontSize: 12),
               ),
             ],
           ),
@@ -1107,7 +1313,9 @@ class _ThresholdsDialogState extends State<_ThresholdsDialog> {
           },
           child: const Text('Reset to defaults'),
         ),
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel')),
         ElevatedButton(onPressed: _save, child: const Text('Save')),
       ],
     );

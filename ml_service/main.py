@@ -5,6 +5,7 @@ from typing import List
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import crisis_rules  # noqa: E402  (shared lexicon: crisis_lexicon.json)
+import emotion_service  # noqa: E402  (journal emotion model)
 
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
@@ -12,12 +13,13 @@ from pydantic import BaseModel
 
 MODEL_PATH = os.path.join(os.path.dirname(__file__), "crisis_classifier.pkl")
 VECTORIZER_PATH = os.path.join(os.path.dirname(__file__), "vectorizer.pkl")
-MODEL_VERSION = "v1.0.0"
+MODEL_VERSION = "v1.1.0"
 
 app = FastAPI(
-    title="MindTwin Crisis Detection ML Service",
-    description="TF-IDF + Logistic Regression crisis triage model. "
-    "Returns raw model output only; escalation decisions are made by the Node bridge.",
+    title="MindTwin Clinical ML Service",
+    description="TF-IDF + Logistic Regression crisis triage (crisis_classifier.pkl) "
+    "and journal emotion scoring (emotion_classifier.pkl). Returns raw model "
+    "output only; escalation and clinical decisions are made by the Node bridge.",
     version=MODEL_VERSION,
 )
 
@@ -55,11 +57,30 @@ class PredictResponse(BaseModel):
     lexicon_version: str = ""
 
 
+class EmotionRequest(BaseModel):
+    text: str
+
+
+class EmotionScore(BaseModel):
+    label: str
+    score: float
+
+
+class EmotionResponse(BaseModel):
+    primary: str
+    confidence: float
+    valence: float
+    arousal: float
+    mixed: bool
+    emotions: List[EmotionScore]
+    model_version: str
+
+
 @app.get("/")
 def root():
     return {
-        "service": "MindTwin Crisis Detection ML Service",
-        "status": "ok" if model is not None else "degraded",
+        "service": "MindTwin Clinical ML Service",
+        "status": "ok" if model is not None and emotion_service.emotion_model_ready() else "degraded",
         "health": "/health",
         "docs": "/docs",
     }
@@ -71,6 +92,7 @@ def health():
         "status": "ok" if model is not None else "degraded",
         "model_version": MODEL_VERSION,
         "model_loaded": model is not None,
+        "emotion_model_loaded": emotion_service.emotion_model_ready(),
         "lexicon_version": crisis_rules.LEXICON["version"],
         "model_threshold": crisis_rules.MODEL_THRESHOLD,
     }
@@ -121,3 +143,23 @@ def predict(payload: TextPayload):
         "model_version": MODEL_VERSION,
         **rule_fields,
     }
+
+
+@app.post("/emotion", response_model=EmotionResponse)
+def emotion(payload: EmotionRequest):
+    """Estimate the emotional tone of a journal transcript.
+
+    Output is descriptive, not diagnostic: a label (sad / happy / tense ...),
+    a valence (-1..1) and a tension/arousal score (0..1), plus the top labels.
+    """
+    try:
+        return emotion_service.analyze_text(payload.text or "")
+    except emotion_service.EmotionError as exc:
+        return JSONResponse(
+            status_code=exc.status,
+            content={
+                "error": exc.code,
+                "message": str(exc),
+                "model_version": emotion_service.EMOTION_MODEL_VERSION,
+            },
+        )

@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 
 import 'backend_api_service.dart';
 import 'token_service.dart';
+import '../models/journal_tone.dart';
 
 /// A voice-journal transcript returned by the backend.
 @immutable
@@ -19,6 +20,10 @@ class JournalTranscription {
   final List<String> crisisTerms;
   final String summary;
 
+  /// Model-estimated tone (sad / happy / tense ...). Null when the server has
+  /// no tone signal for this entry (the transcript is still usable).
+  final JournalTone? tone;
+
   const JournalTranscription({
     required this.transcript,
     required this.language,
@@ -27,13 +32,16 @@ class JournalTranscription {
     required this.crisisRisk,
     required this.crisisTerms,
     required this.summary,
+    this.tone,
   });
 
   bool get isHighRisk => crisisRisk == 'high';
   bool get isEmpty => transcript.trim().isEmpty;
 
-  /// Maps the model's tone label onto the -1..1 score stored locally.
+  /// Maps the model's tone label onto the -1..1 score stored locally. The
+  /// trained tone model's valence wins when it is available.
   double get sentimentScore {
+    if (tone != null) return tone!.valence;
     switch (sentiment) {
       case 'positive':
         return 1.0;
@@ -63,7 +71,11 @@ class JournalTranscription {
 
   factory JournalTranscription.fromJson(Map<String, dynamic> json) {
     List<String> stringList(Object? value) => value is List
-        ? value.whereType<String>().map((e) => e.trim()).where((e) => e.isNotEmpty).toList()
+        ? value
+            .whereType<String>()
+            .map((e) => e.trim())
+            .where((e) => e.isNotEmpty)
+            .toList()
         : const <String>[];
 
     return JournalTranscription(
@@ -74,6 +86,9 @@ class JournalTranscription {
       crisisRisk: (json['crisisRisk'] as String? ?? 'none').trim(),
       crisisTerms: stringList(json['crisisTerms']),
       summary: (json['summary'] as String? ?? '').trim(),
+      tone: json['tone'] is Map
+          ? JournalTone.fromJson(Map<String, dynamic>.from(json['tone'] as Map))
+          : null,
     );
   }
 }
@@ -150,8 +165,7 @@ class JournalTranscriptionService {
     }
     headers['Content-Type'] = 'application/json';
 
-    final baseUrl =
-        await _backend.resolveBaseUrl() ?? 'http://127.0.0.1:5000';
+    final baseUrl = await _backend.resolveBaseUrl() ?? 'http://127.0.0.1:5000';
 
     http.Response response;
     try {
@@ -204,9 +218,50 @@ class JournalTranscriptionService {
       message?.isNotEmpty == true
           ? message!
           : 'Transcription failed. Please try again.',
-      unavailable: code == 'transcription_unavailable' ||
-          response.statusCode == 503,
+      unavailable:
+          code == 'transcription_unavailable' || response.statusCode == 503,
     );
+  }
+
+  /// Re-estimates tone after the patient edits a transcript, or for a typed
+  /// note. Sends text only (never audio). Returns null when the tone service is
+  /// unavailable so saving the entry is never blocked.
+  Future<JournalTone?> analyzeText(
+    String text, {
+    String? sentiment,
+    List<String>? emotions,
+  }) async {
+    final clean = text.trim();
+    if (clean.isEmpty) return null;
+
+    final headers = Map<String, String>.from(_tokenService.getAuthHeaders());
+    if (!headers.containsKey('Authorization')) return null;
+    headers['Content-Type'] = 'application/json';
+
+    final baseUrl = await _backend.resolveBaseUrl() ?? 'http://127.0.0.1:5000';
+
+    try {
+      final response = await _client
+          .post(
+            Uri.parse('$baseUrl/api/journal/emotion'),
+            headers: headers,
+            body: jsonEncode({
+              'text': clean,
+              if (sentiment != null) 'sentiment': sentiment,
+              if (emotions != null) 'emotions': emotions,
+            }),
+          )
+          .timeout(const Duration(seconds: 30));
+
+      if (response.statusCode < 200 || response.statusCode >= 300) return null;
+      final decoded = jsonDecode(response.body);
+      if (decoded is! Map) return null;
+      final tone = decoded['tone'];
+      if (tone is! Map) return null;
+      return JournalTone.fromJson(Map<String, dynamic>.from(tone));
+    } catch (_) {
+      return null;
+    }
   }
 
   static String _mimeTypeFor(String path) {

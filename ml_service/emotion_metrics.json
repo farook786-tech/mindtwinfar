@@ -1,0 +1,391 @@
+{
+  "model_version": "emotion-v1.0.0",
+  "trained_on": "2026-12-12",
+  "labels": [
+    "happy",
+    "hopeful",
+    "calm",
+    "neutral",
+    "sad",
+    "lonely",
+    "anxious",
+    "angry",
+    "tired",
+    "ashamed"
+  ],
+  "train_rows": 12382,
+  "curated_seed_rows": 221,
+  "goemotions_rows": 12161,
+  "goemotions_eval": {
+    "rows": 1718,
+    "accuracy": 0.5925,
+    "macro_f1": 0.443,
+    "weighted_f1": 0.5967,
+    "model_only": {
+      "accuracy": 0.599,
+      "macro_f1": 0.4542
+    },
+    "per_label": {
+      "happy": {
+        "precision": 0.7625,
+        "recall": 0.65,
+        "f1": 0.7018,
+        "support": 400
+      },
+      "hopeful": {
+        "precision": 0.6111,
+        "recall": 0.6929,
+        "f1": 0.6494,
+        "support": 127
+      },
+      "calm": {
+        "precision": 0.0556,
+        "recall": 0.125,
+        "f1": 0.0769,
+        "support": 8
+      },
+      "neutral": {
+        "precision": 0.5012,
+        "recall": 0.515,
+        "f1": 0.508,
+        "support": 400
+      },
+      "sad": {
+        "precision": 0.5253,
+        "recall": 0.5022,
+        "f1": 0.5135,
+        "support": 227
+      },
+      "lonely": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 0
+      },
+      "anxious": {
+        "precision": 0.6735,
+        "recall": 0.8049,
+        "f1": 0.7333,
+        "support": 82
+      },
+      "angry": {
+        "precision": 0.5833,
+        "recall": 0.5775,
+        "f1": 0.5804,
+        "support": 400
+      },
+      "tired": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 0
+      },
+      "ashamed": {
+        "precision": 0.6341,
+        "recall": 0.7027,
+        "f1": 0.6667,
+        "support": 74
+      }
+    },
+    "model_only_per_label": {
+      "happy": {
+        "precision": 0.7872,
+        "recall": 0.6475,
+        "f1": 0.7106
+      },
+      "hopeful": {
+        "precision": 0.5909,
+        "recall": 0.7165,
+        "f1": 0.6477
+      },
+      "calm": {
+        "precision": 0.1053,
+        "recall": 0.25,
+        "f1": 0.1481
+      },
+      "neutral": {
+        "precision": 0.5049,
+        "recall": 0.52,
+        "f1": 0.5123
+      },
+      "sad": {
+        "precision": 0.5305,
+        "recall": 0.4978,
+        "f1": 0.5136
+      },
+      "lonely": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "anxious": {
+        "precision": 0.67,
+        "recall": 0.8171,
+        "f1": 0.7363
+      },
+      "angry": {
+        "precision": 0.5778,
+        "recall": 0.585,
+        "f1": 0.5814
+      },
+      "tired": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "ashamed": {
+        "precision": 0.6471,
+        "recall": 0.7432,
+        "f1": 0.6918
+      }
+    }
+  },
+  "multilingual_dev": {
+    "rows": 63,
+    "accuracy": 0.9683,
+    "macro_f1": 0.9679,
+    "weighted_f1": 0.9678,
+    "model_only": {
+      "accuracy": 0.3333,
+      "macro_f1": 0.3079
+    },
+    "per_label": {
+      "happy": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "support": 6
+      },
+      "hopeful": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "support": 6
+      },
+      "calm": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "support": 10
+      },
+      "neutral": {
+        "precision": 1.0,
+        "recall": 0.8571,
+        "f1": 0.9231,
+        "support": 7
+      },
+      "sad": {
+        "precision": 0.875,
+        "recall": 1.0,
+        "f1": 0.9333,
+        "support": 7
+      },
+      "lonely": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "support": 5
+      },
+      "anxious": {
+        "precision": 0.875,
+        "recall": 1.0,
+        "f1": 0.9333,
+        "support": 7
+      },
+      "angry": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "support": 5
+      },
+      "tired": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "support": 5
+      },
+      "ashamed": {
+        "precision": 1.0,
+        "recall": 0.8,
+        "f1": 0.8889,
+        "support": 5
+      }
+    },
+    "model_only_per_label": {
+      "happy": {
+        "precision": 1.0,
+        "recall": 0.1667,
+        "f1": 0.2857
+      },
+      "hopeful": {
+        "precision": 1.0,
+        "recall": 0.3333,
+        "f1": 0.5
+      },
+      "calm": {
+        "precision": 0.4,
+        "recall": 0.6,
+        "f1": 0.48
+      },
+      "neutral": {
+        "precision": 0.2308,
+        "recall": 0.4286,
+        "f1": 0.3
+      },
+      "sad": {
+        "precision": 0.1111,
+        "recall": 0.1429,
+        "f1": 0.125
+      },
+      "lonely": {
+        "precision": 0.4286,
+        "recall": 0.6,
+        "f1": 0.5
+      },
+      "anxious": {
+        "precision": 0.3,
+        "recall": 0.4286,
+        "f1": 0.3529
+      },
+      "angry": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "tired": {
+        "precision": 0.3333,
+        "recall": 0.2,
+        "f1": 0.25
+      },
+      "ashamed": {
+        "precision": 0.5,
+        "recall": 0.2,
+        "f1": 0.2857
+      }
+    }
+  },
+  "multilingual_test": {
+    "rows": 50,
+    "accuracy": 0.68,
+    "macro_f1": 0.6944,
+    "weighted_f1": 0.6944,
+    "model_only": {
+      "accuracy": 0.36,
+      "macro_f1": 0.3403
+    },
+    "per_label": {
+      "happy": {
+        "precision": 1.0,
+        "recall": 0.8,
+        "f1": 0.8889,
+        "support": 5
+      },
+      "hopeful": {
+        "precision": 1.0,
+        "recall": 0.6,
+        "f1": 0.75,
+        "support": 5
+      },
+      "calm": {
+        "precision": 0.75,
+        "recall": 0.6,
+        "f1": 0.6667,
+        "support": 5
+      },
+      "neutral": {
+        "precision": 0.4286,
+        "recall": 0.6,
+        "f1": 0.5,
+        "support": 5
+      },
+      "sad": {
+        "precision": 0.3636,
+        "recall": 0.8,
+        "f1": 0.5,
+        "support": 5
+      },
+      "lonely": {
+        "precision": 0.8,
+        "recall": 0.8,
+        "f1": 0.8,
+        "support": 5
+      },
+      "anxious": {
+        "precision": 0.75,
+        "recall": 0.6,
+        "f1": 0.6667,
+        "support": 5
+      },
+      "angry": {
+        "precision": 1.0,
+        "recall": 0.4,
+        "f1": 0.5714,
+        "support": 5
+      },
+      "tired": {
+        "precision": 0.6,
+        "recall": 0.6,
+        "f1": 0.6,
+        "support": 5
+      },
+      "ashamed": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "support": 5
+      }
+    },
+    "model_only_per_label": {
+      "happy": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "hopeful": {
+        "precision": 1.0,
+        "recall": 0.4,
+        "f1": 0.5714
+      },
+      "calm": {
+        "precision": 0.3,
+        "recall": 0.6,
+        "f1": 0.4
+      },
+      "neutral": {
+        "precision": 0.3333,
+        "recall": 0.4,
+        "f1": 0.3636
+      },
+      "sad": {
+        "precision": 0.25,
+        "recall": 0.6,
+        "f1": 0.3529
+      },
+      "lonely": {
+        "precision": 0.5,
+        "recall": 0.4,
+        "f1": 0.4444
+      },
+      "anxious": {
+        "precision": 0.125,
+        "recall": 0.2,
+        "f1": 0.1538
+      },
+      "angry": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "tired": {
+        "precision": 0.5,
+        "recall": 0.6,
+        "f1": 0.5455
+      },
+      "ashamed": {
+        "precision": 1.0,
+        "recall": 0.4,
+        "f1": 0.5714
+      }
+    }
+  }
+}

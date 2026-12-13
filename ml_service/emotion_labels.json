@@ -1,0 +1,15 @@
+{
+  "labels": [
+    "happy",
+    "hopeful",
+    "calm",
+    "neutral",
+    "sad",
+    "lonely",
+    "anxious",
+    "angry",
+    "tired",
+    "ashamed"
+  ],
+  "model_version": "emotion-v1.0.0"
+}

@@ -1,0 +1,50 @@
+{"text": "I feel a deep ache that will not go away", "label": "sad"}
+{"text": "I spent the afternoon in bed feeling low", "label": "sad"}
+{"text": "मन बहुत खराब है आज", "label": "sad"}
+{"text": "aaj dil udaas hai", "label": "sad"}
+{"text": "I feel like I have lost myself", "label": "sad"}
+{"text": "I am sweating just thinking about the presentation", "label": "anxious"}
+{"text": "My mind jumps from one worry to the next", "label": "anxious"}
+{"text": "I feel unsafe when I am alone at night", "label": "anxious"}
+{"text": "पेट में गुड़गुड़ी हो रही है डर से", "label": "anxious"}
+{"text": "dar lag raha hai bina wajah", "label": "anxious"}
+{"text": "I could punch a wall right now", "label": "angry"}
+{"text": "I am resentful about how I was treated", "label": "angry"}
+{"text": "Everything my roommate does is driving me crazy", "label": "angry"}
+{"text": "मुझे अपने ऊपर गुस्सा आ रहा है", "label": "angry"}
+{"text": "bahut chidh ho rahi hai", "label": "angry"}
+{"text": "I feel a bubble of joy in my chest", "label": "happy"}
+{"text": "We danced and I felt free", "label": "happy"}
+{"text": "I am so relieved and happy about the result", "label": "happy"}
+{"text": "आज दिल खुशियों से भरा है", "label": "happy"}
+{"text": "aaj bahut khushi mili", "label": "happy"}
+{"text": "I am slowly rebuilding my life", "label": "hopeful"}
+{"text": "I have a plan and it feels doable", "label": "hopeful"}
+{"text": "I believe tomorrow can be different", "label": "hopeful"}
+{"text": "अब जीवन में उम्मीद दिख रही है", "label": "hopeful"}
+{"text": "ab lagta hai sab theek hoga", "label": "hopeful"}
+{"text": "I feel a gentle stillness inside", "label": "calm"}
+{"text": "I am lying down and my mind is quiet", "label": "calm"}
+{"text": "The evening was slow and soothing", "label": "calm"}
+{"text": "आज मन बहुत शांत महसूस कर रहा है", "label": "calm"}
+{"text": "aaj sukoon hai", "label": "calm"}
+{"text": "I have no one to share this with", "label": "lonely"}
+{"text": "I feel like nobody would notice if I disappeared", "label": "lonely"}
+{"text": "I am surrounded by people but still alone", "label": "lonely"}
+{"text": "मुझे कोई अपना नहीं लगता", "label": "lonely"}
+{"text": "akela mehsoos ho raha hai", "label": "lonely"}
+{"text": "I am running out of energy", "label": "tired"}
+{"text": "I could sleep for a week", "label": "tired"}
+{"text": "My eyes are heavy and my head is foggy", "label": "tired"}
+{"text": "बहुत थकान महसूस हो रही है", "label": "tired"}
+{"text": "thak kar choor hoon", "label": "tired"}
+{"text": "I am embarrassed about what I said", "label": "ashamed"}
+{"text": "I feel like such a failure", "label": "ashamed"}
+{"text": "I keep apologising because I feel so guilty", "label": "ashamed"}
+{"text": "मुझे खुद पर शर्म आ रही है", "label": "ashamed"}
+{"text": "mujhe apni galti par sharm hai", "label": "ashamed"}
+{"text": "I had tea and read for a while", "label": "neutral"}
+{"text": "I went to the market and came back", "label": "neutral"}
+{"text": "Nothing unusual happened today", "label": "neutral"}
+{"text": "आज दिन सामान्य रहा", "label": "neutral"}
+{"text": "aaj kuch naya nahi hua", "label": "neutral"}

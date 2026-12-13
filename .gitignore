@@ -64,6 +64,12 @@ firebase-service-account*.json
 venv/
 __pycache__/
 *.pkl
+# ...except the shipped inference artifacts (same policy as crisis_classifier.pkl)
+!ml_service/*.pkl
+# Generated GoEmotions data; fetch/train with ml_service/tools/*.py
+ml_service/data/_goemotions/
+ml_service/data/emotion_train.jsonl
+ml_service/data/emotion_eval.jsonl
 
 # Local backups, legacy ML folder, and scratch files (never commit)
 backup_*/
