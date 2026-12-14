@@ -401,7 +401,7 @@ class _PatientCard extends StatelessWidget {
                           ? 'Heart-rate sharing turned off by patient'
                           : patient.heartRate == null
                               ? 'No watch data yet'
-                              : '${patient.heartRate!.round()} bpm ? ${patient.heartRateRelative}'
+                              : '${patient.heartRate!.round()} bpm · ${patient.heartRateRelative}'
                                   '${patient.heartRateStale ? ' (watch not syncing)' : ''}',
                       style: TextStyle(
                         color: patient.heartRateConsentOff ||

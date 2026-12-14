@@ -619,7 +619,7 @@ class _MyTwinScreenState extends State<MyTwinScreen> {
               builder: (context, status, _) {
                 final connected = status?.connected == true;
                 final label = cloudLive
-                    ? 'Live via cloud ? ${_ageLabel(latest!.measuredAt)}'
+                    ? 'Live via cloud · ${_ageLabel(latest!.measuredAt)}'
                     : status == null
                         ? 'Watch status unknown'
                         : connected
