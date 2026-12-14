@@ -260,7 +260,7 @@ describe('POST /api/auth/firebase-sync role derivation', () => {
     expect(resObj.body.role).toBe('therapist');
   });
 
-  test('preserves an existing server-assigned admin role (does not 403)', async () => {
+  test('does not issue backend tokens for an admin account through sync', async () => {
     mockDb.prepare(
       "INSERT INTO users (id, email, password_hash, name, role, auth_provider) VALUES ('admin-exists', 'admin@example.com', 'x', 'Admin', 'admin', 'firebase')",
     ).run();
@@ -272,8 +272,8 @@ describe('POST /api/auth/firebase-sync role derivation', () => {
     const resObj = res();
     await handler(req, resObj);
 
-    expect(resObj.statusCode).toBe(200);
-    expect(resObj.body.role).toBe('admin');
+    expect(resObj.statusCode).toBe(403);
+    expect(mockDb.prepare('SELECT role FROM users WHERE id = ?').get('admin-exists').role).toBe('admin');
   });
 
   test('never escalates an existing patient via body.role', async () => {

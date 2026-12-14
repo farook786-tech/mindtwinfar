@@ -72,11 +72,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-<<<<<<< HEAD
-=======
-        // One-time provisioning from the PC (see LiveCloud): no-op on normal launches.
-        LiveCloud.applySetupIntent(this, intent)
->>>>>>> c33b9b9 (Add MindTwin prototype)
         setContent { WearAppScreen() }
         checkPermissionsAndStart()
     }
@@ -112,31 +107,14 @@ class MainActivity : ComponentActivity() {
                 val bpm = PhoneSync.lastSentBpm
                 if (at != null && bpm != null) {
                     "Monitoring\nLast: ${bpm.toInt()} BPM at " +
-<<<<<<< HEAD
                         DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(at))
                 } else {
                     "Monitoring heart rate"
-=======
-                        DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(at)) + cloudSuffix()
-                } else {
-                    "Monitoring heart rate" + cloudSuffix()
->>>>>>> c33b9b9 (Add MindTwin prototype)
                 }
             }
         }
     }
 
-<<<<<<< HEAD
-=======
-    /** "" when the watch uploads through the phone; otherwise the direct-cloud state. */
-    private fun cloudSuffix(): String {
-        if (!LiveCloud.isConfigured(this)) return ""
-        val written = LiveCloud.lastWrittenAt
-        return if (written == null) "\nCloud: connecting…" else "\nCloud: synced " +
-            DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(written))
-    }
-
->>>>>>> c33b9b9 (Add MindTwin prototype)
     private var sosText by mutableStateOf<String?>(null)
     private var sosSending by mutableStateOf(false)
 

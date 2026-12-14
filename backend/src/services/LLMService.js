@@ -251,7 +251,6 @@ Remember: You're Ally, their supportive friend on this journey. Be real, be cari
   }
 
   /**
-<<<<<<< HEAD
    * Owner (user id) of a conversation, used for authorization checks.
    */
   getConversationOwner(conversationId) {
@@ -268,8 +267,6 @@ Remember: You're Ally, their supportive friend on this journey. Be real, be cari
   }
 
   /**
-=======
->>>>>>> c33b9b9 (Add MindTwin prototype)
    * Get all conversations for a user
    */
   getUserConversations(userId) {

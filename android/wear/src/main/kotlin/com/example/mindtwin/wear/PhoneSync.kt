@@ -68,12 +68,6 @@ object PhoneSync {
             }
         }
 
-<<<<<<< HEAD
-=======
-        // Works even when the phone is not reachable: no-op unless provisioned.
-        LiveCloud.push(context, bpm, measuredAt)
-
->>>>>>> c33b9b9 (Add MindTwin prototype)
         val request = PutDataMapRequest.create("$PATH_PREFIX/$measuredAt").apply {
             dataMap.putDouble("bpm", bpm)
             dataMap.putLong("measuredAt", measuredAt)

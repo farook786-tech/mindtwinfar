@@ -1,10 +1,6 @@
 const express = require('express');
 const DatabaseService = require('../database/Database');
-<<<<<<< HEAD
 const { authMiddleware, requireRole, canAccessPatient } = require('../middleware/auth');
-=======
-const { authMiddleware, requireRole } = require('../middleware/auth');
->>>>>>> c33b9b9 (Add MindTwin prototype)
 
 const router = express.Router();
 const db = DatabaseService.getInstance();
@@ -61,7 +57,6 @@ router.get('/dashboard', authMiddleware, requireRole(['therapist']), (req, res) 
 router.put('/alerts/:alertId/resolve', authMiddleware, (req, res) => {
   try {
     const database = db.getDB();
-<<<<<<< HEAD
 
     // Only the patient's assigned therapist (or an admin) may resolve the alert.
     const alert = database.prepare(`
@@ -78,9 +73,6 @@ router.put('/alerts/:alertId/resolve', authMiddleware, (req, res) => {
       return res.status(403).json({ error: 'Only the assigned therapist can resolve this alert' });
     }
 
-=======
-    
->>>>>>> c33b9b9 (Add MindTwin prototype)
     const stmt = database.prepare(`
       UPDATE crisis_alerts 
       SET resolved = 1, resolved_at = CURRENT_TIMESTAMP
@@ -102,7 +94,6 @@ router.post('/interventions', authMiddleware, requireRole(['therapist']), (req, 
     const { patient_id, intervention_type, description } = req.body;
     const { v4: uuidv4 } = require('uuid');
 
-<<<<<<< HEAD
     if (!patient_id || !canAccessPatient(req, patient_id)) {
       return res.status(403).json({ error: 'Access denied to this patient record' });
     }
@@ -110,8 +101,6 @@ router.post('/interventions', authMiddleware, requireRole(['therapist']), (req, 
       return res.status(400).json({ error: 'intervention_type is required' });
     }
 
-=======
->>>>>>> c33b9b9 (Add MindTwin prototype)
     const interventionId = uuidv4();
     const stmt = database.prepare(`
       INSERT INTO interventions 
@@ -119,11 +108,7 @@ router.post('/interventions', authMiddleware, requireRole(['therapist']), (req, 
       VALUES (?, ?, ?, ?, ?)
     `);
 
-<<<<<<< HEAD
     stmt.run(interventionId, patient_id, req.userId, intervention_type, description || null);
-=======
-    stmt.run(interventionId, patient_id, req.userId, intervention_type, description);
->>>>>>> c33b9b9 (Add MindTwin prototype)
 
     res.status(201).json({ id: interventionId, message: 'Intervention created' });
   } catch (error) {

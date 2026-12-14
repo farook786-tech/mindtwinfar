@@ -1,8 +1,4 @@
-<<<<<<< HEAD
 import 'dart:convert';
-=======
-﻿import 'dart:convert';
->>>>>>> c33b9b9 (Add MindTwin prototype)
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
@@ -16,14 +12,9 @@ import 'token_service.dart';
 class BackendApiService {
   static const String _baseUrl =
       String.fromEnvironment('MINDTWIN_API_BASE_URL', defaultValue: '');
-<<<<<<< HEAD
   static const String _clinicCode = String.fromEnvironment(
       'MINDTWIN_CLINIC_CODE',
       defaultValue: 'DEMO_CLINIC_001');
-=======
-  static const String _clinicCode =
-      String.fromEnvironment('MINDTWIN_CLINIC_CODE', defaultValue: 'DEMO_CLINIC_001');
->>>>>>> c33b9b9 (Add MindTwin prototype)
   static const String _manualBaseUrlKey = 'backend_base_url_manual';
 
   static const FlutterSecureStorage _secureStorage = FlutterSecureStorage();
@@ -167,12 +158,8 @@ class BackendApiService {
             final octets = addr.address.split('.');
             if (octets.length == 4) {
               // Directed /24 broadcast; some routers drop 255.255.255.255.
-<<<<<<< HEAD
               targets.add(InternetAddress(
                   '${octets[0]}.${octets[1]}.${octets[2]}.255'));
-=======
-              targets.add(InternetAddress('${octets[0]}.${octets[1]}.${octets[2]}.255'));
->>>>>>> c33b9b9 (Add MindTwin prototype)
             }
           }
         }
@@ -226,14 +213,10 @@ class BackendApiService {
     }
 
     // Emulator host alias and same-device backends (desktop builds, adb reverse).
-<<<<<<< HEAD
     for (final candidate in [
       'http://10.0.2.2:$port',
       'http://127.0.0.1:$port'
     ]) {
-=======
-    for (final candidate in ['http://10.0.2.2:$port', 'http://127.0.0.1:$port']) {
->>>>>>> c33b9b9 (Add MindTwin prototype)
       if (await _probeHealth(candidate)) {
         _cacheResolved(candidate);
         return candidate;
@@ -261,33 +244,20 @@ class BackendApiService {
   Future<String?> _resolveBaseUrl() {
     final cached = _resolvedBaseUrl;
     final at = _resolvedAt;
-<<<<<<< HEAD
     if (cached != null &&
         at != null &&
-=======
-    if (cached != null && at != null &&
->>>>>>> c33b9b9 (Add MindTwin prototype)
         DateTime.now().difference(at) < _revalidateAfter) {
       return Future.value(cached);
     }
     final failedAt = _lastFailedResolutionAt;
-<<<<<<< HEAD
     if (cached == null &&
         failedAt != null &&
-=======
-    if (cached == null && failedAt != null &&
->>>>>>> c33b9b9 (Add MindTwin prototype)
         DateTime.now().difference(failedAt) < _failureBackoff) {
       return Future.value(null);
     }
     // Concurrent callers share one resolution instead of each probing.
-<<<<<<< HEAD
     return _inflightResolution ??= _resolveBaseUrlUncached()
         .whenComplete(() => _inflightResolution = null);
-=======
-    return _inflightResolution ??=
-        _resolveBaseUrlUncached().whenComplete(() => _inflightResolution = null);
->>>>>>> c33b9b9 (Add MindTwin prototype)
   }
 
   Future<String?> _resolveBaseUrlUncached() async {
@@ -308,12 +278,8 @@ class BackendApiService {
     }
 
     // 3. URL baked in at build time (--dart-define=MINDTWIN_API_BASE_URL=...).
-<<<<<<< HEAD
     if (_baseUrl.isNotEmpty &&
         await _probeHealth(_normalizeBaseUrl(_baseUrl))) {
-=======
-    if (_baseUrl.isNotEmpty && await _probeHealth(_normalizeBaseUrl(_baseUrl))) {
->>>>>>> c33b9b9 (Add MindTwin prototype)
       final url = _normalizeBaseUrl(_baseUrl);
       _cacheResolved(url);
       return url;
@@ -346,12 +312,8 @@ class BackendApiService {
     }
 
     _lastFailedResolutionAt = DateTime.now();
-<<<<<<< HEAD
     debugPrint(
         'MindTwin backend not reachable (manual, build-time, LAN discovery, local all failed).');
-=======
-    debugPrint('MindTwin backend not reachable (manual, build-time, LAN discovery, local all failed).');
->>>>>>> c33b9b9 (Add MindTwin prototype)
     return null;
   }
 
@@ -467,11 +429,6 @@ class BackendApiService {
     }
   }
 
-<<<<<<< HEAD
-=======
-
-
->>>>>>> c33b9b9 (Add MindTwin prototype)
   Future<bool> sendMessage(Map<String, dynamic> payload) async {
     final baseUrl = await _resolveBaseUrl();
     if (baseUrl == null) return false;
@@ -500,12 +457,8 @@ class BackendApiService {
     try {
       final headers = await _getHeaders();
       final response = await http.get(
-<<<<<<< HEAD
         Uri.parse(
             '$baseUrl/api/sync/public/chat/messages?clinicCode=$_clinicCode&userA=$userA&userB=$userB'),
-=======
-        Uri.parse('$baseUrl/api/sync/public/chat/messages?clinicCode=$_clinicCode&userA=$userA&userB=$userB'),
->>>>>>> c33b9b9 (Add MindTwin prototype)
         headers: headers,
       );
       if (response.statusCode >= 200 && response.statusCode < 300) {
@@ -588,7 +541,6 @@ class BackendApiService {
     }
   }
 
-<<<<<<< HEAD
   /// Permanently deletes the signed-in user's account and server-side data.
   ///
   /// Returns `null` on success, otherwise a message safe to show the patient.
@@ -629,8 +581,6 @@ class BackendApiService {
     }
   }
 
-=======
->>>>>>> c33b9b9 (Add MindTwin prototype)
   Future<bool> bookSharedAppointment(Map<String, dynamic> payload) async {
     final baseUrl = await _resolveBaseUrl();
     if (baseUrl == null) return false;
@@ -651,23 +601,15 @@ class BackendApiService {
     }
   }
 
-<<<<<<< HEAD
   Future<List<Map<String, dynamic>>> fetchSharedAppointments(
       {String? patientExternalId}) async {
-=======
-  Future<List<Map<String, dynamic>>> fetchSharedAppointments({String? patientExternalId}) async {
->>>>>>> c33b9b9 (Add MindTwin prototype)
     final baseUrl = await _resolveBaseUrl();
     if (baseUrl == null) return const [];
     try {
       final headers = await _getHeaders();
       final uri = patientExternalId == null || patientExternalId.isEmpty
-<<<<<<< HEAD
           ? Uri.parse(
               '$baseUrl/api/sync/public/appointments?clinicCode=$_clinicCode')
-=======
-          ? Uri.parse('$baseUrl/api/sync/public/appointments?clinicCode=$_clinicCode')
->>>>>>> c33b9b9 (Add MindTwin prototype)
           : Uri.parse(
               '$baseUrl/api/sync/public/appointments?clinicCode=$_clinicCode&patientExternalId=$patientExternalId',
             );
@@ -679,12 +621,8 @@ class BackendApiService {
 
       if (response.statusCode >= 200 && response.statusCode < 300) {
         final decoded = jsonDecode(response.body);
-<<<<<<< HEAD
         if (decoded is Map<String, dynamic> &&
             decoded['appointments'] is List) {
-=======
-        if (decoded is Map<String, dynamic> && decoded['appointments'] is List) {
->>>>>>> c33b9b9 (Add MindTwin prototype)
           return (decoded['appointments'] as List)
               .whereType<Map>()
               .map((e) => e.map((k, v) => MapEntry(k.toString(), v)))
@@ -719,23 +657,15 @@ class BackendApiService {
     }
   }
 
-<<<<<<< HEAD
   Future<List<Map<String, dynamic>>> fetchSharedTreatmentPlans(
       {String? patientExternalId}) async {
-=======
-  Future<List<Map<String, dynamic>>> fetchSharedTreatmentPlans({String? patientExternalId}) async {
->>>>>>> c33b9b9 (Add MindTwin prototype)
     final baseUrl = await _resolveBaseUrl();
     if (baseUrl == null) return const [];
     try {
       final headers = await _getHeaders();
       final uri = patientExternalId == null || patientExternalId.isEmpty
-<<<<<<< HEAD
           ? Uri.parse(
               '$baseUrl/api/sync/public/treatment-plans?clinicCode=$_clinicCode')
-=======
-          ? Uri.parse('$baseUrl/api/sync/public/treatment-plans?clinicCode=$_clinicCode')
->>>>>>> c33b9b9 (Add MindTwin prototype)
           : Uri.parse(
               '$baseUrl/api/sync/public/treatment-plans?clinicCode=$_clinicCode&patientExternalId=$patientExternalId',
             );
@@ -864,11 +794,6 @@ class BackendApiService {
 
   // Clinical Assessment Methods
 
-<<<<<<< HEAD
-=======
-
-
->>>>>>> c33b9b9 (Add MindTwin prototype)
   Future<Map<String, dynamic>> getTreatmentSummary(String patientId) async {
     final baseUrl = await _resolveBaseUrl();
     if (baseUrl == null) return {};
@@ -909,13 +834,6 @@ class BackendApiService {
     }
   }
 
-<<<<<<< HEAD
-=======
-
-
-
-
->>>>>>> c33b9b9 (Add MindTwin prototype)
   /// moodScore: 1 (very sad) to 10 (very happy)
   /// anxietyScore: 1 (calm) to 10 (severe)
   /// sleepDuration: hours (0-12), sleepQuality: 1-10 scale
@@ -993,23 +911,15 @@ class BackendApiService {
 
   /// Download comprehensive treatment outcome PDF report
   /// Returns file path if successful
-<<<<<<< HEAD
   Future<String?> downloadTreatmentReport(
       String patientId, String therapistId) async {
-=======
-  Future<String?> downloadTreatmentReport(String patientId, String therapistId) async {
->>>>>>> c33b9b9 (Add MindTwin prototype)
     final baseUrl = await _resolveBaseUrl();
     if (baseUrl == null) return null;
     try {
       final headers = await _getHeaders();
       final response = await http.get(
-<<<<<<< HEAD
         Uri.parse(
             '$baseUrl/api/realtime/reports/treatment/$patientId?therapistId=$therapistId'),
-=======
-        Uri.parse('$baseUrl/api/realtime/reports/treatment/$patientId?therapistId=$therapistId'),
->>>>>>> c33b9b9 (Add MindTwin prototype)
         headers: headers,
       );
       if (response.statusCode >= 200 && response.statusCode < 300) {
@@ -1050,23 +960,15 @@ class BackendApiService {
 
   /// Download wearable data summary report PDF
   /// days: number of days to include (default 30)
-<<<<<<< HEAD
   Future<String?> downloadWearableReport(String patientId,
       {int days = 30}) async {
-=======
-  Future<String?> downloadWearableReport(String patientId, {int days = 30}) async {
->>>>>>> c33b9b9 (Add MindTwin prototype)
     final baseUrl = await _resolveBaseUrl();
     if (baseUrl == null) return null;
     try {
       final headers = await _getHeaders();
       final response = await http.get(
-<<<<<<< HEAD
         Uri.parse(
             '$baseUrl/api/realtime/reports/wearable/$patientId?days=$days'),
-=======
-        Uri.parse('$baseUrl/api/realtime/reports/wearable/$patientId?days=$days'),
->>>>>>> c33b9b9 (Add MindTwin prototype)
         headers: headers,
       );
       if (response.statusCode >= 200 && response.statusCode < 300) {

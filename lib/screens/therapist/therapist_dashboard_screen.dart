@@ -15,10 +15,7 @@ import 'real_time_alerts_center_screen.dart';
 import 'treatment_report_screen.dart';
 import 'engagement_reminder_stats_screen.dart';
 import '../shared/profile_screen.dart';
-<<<<<<< HEAD
 import '../../widgets/therapist_nav_rail.dart';
-=======
->>>>>>> c33b9b9 (Add MindTwin prototype)
 
 class TherapistDashboardScreen extends StatefulWidget {
   const TherapistDashboardScreen({super.key});
@@ -107,7 +104,6 @@ class _TherapistDashboardScreenState extends State<TherapistDashboardScreen> {
           MaterialPageRoute(builder: (context) => const ProfileScreen()),
         );
         break;
-<<<<<<< HEAD
       case 'treatment':
         await Navigator.push(
           context,
@@ -130,15 +126,12 @@ class _TherapistDashboardScreenState extends State<TherapistDashboardScreen> {
           MaterialPageRoute(builder: (context) => const MessageInboxScreen()),
         );
         break;
-=======
->>>>>>> c33b9b9 (Add MindTwin prototype)
       case 'logout':
         await _logout();
         break;
     }
   }
 
-<<<<<<< HEAD
   // Bottom-navigation labels are much narrower than the rail's, so the
   // clinician shell uses short names when the window is phone-sized.
   static String _barLabel(String railLabel) {
@@ -207,52 +200,12 @@ class _TherapistDashboardScreenState extends State<TherapistDashboardScreen> {
               ),
             ),
           ],
-=======
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: AppTheme.cardDark,
-        title: const Text('Therapist Dashboard'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.dashboard_customize_rounded),
-            tooltip: 'Treatment Response Dashboard',
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (context) => const TreatmentResponseDashboard(),
-              ),
-            ),
-          ),
-          IconButton(
-            icon: const Icon(Icons.people_outline_rounded),
-            tooltip: 'Engagement Monitoring',
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (context) => const EngagementMonitoringDashboard(),
-              ),
-            ),
-          ),
-          IconButton(
-            icon: const Icon(Icons.mail),
-            tooltip: 'Message Inbox',
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (context) => const MessageInboxScreen(),
-              ),
-            ),
-          ),
->>>>>>> c33b9b9 (Add MindTwin prototype)
           PopupMenuButton<String>(
             tooltip: 'More actions',
             icon: const Icon(Icons.more_vert_rounded),
             color: AppTheme.cardDark,
             onSelected: _handleQuickAction,
             itemBuilder: (context) => [
-<<<<<<< HEAD
               if (isNarrow) ...[
                 PopupMenuItem<String>(
                   value: 'treatment',
@@ -286,8 +239,6 @@ class _TherapistDashboardScreenState extends State<TherapistDashboardScreen> {
                 ),
                 const PopupMenuDivider(),
               ],
-=======
->>>>>>> c33b9b9 (Add MindTwin prototype)
               PopupMenuItem<String>(
                 value: 'invite',
                 child: Row(
@@ -353,7 +304,6 @@ class _TherapistDashboardScreenState extends State<TherapistDashboardScreen> {
           ),
         ],
       ),
-<<<<<<< HEAD
       bottomNavigationBar: isNarrow
           ? NavigationBar(
               selectedIndex: _selectedIndex,
@@ -391,74 +341,6 @@ class _TherapistDashboardScreenState extends State<TherapistDashboardScreen> {
                 ),
               ],
             ),
-=======
-      body: Row(
-        children: [
-          // Navigation Rail for Web/Desktop
-          NavigationRail(
-            selectedIndex: _selectedIndex,
-            onDestinationSelected: (index) {
-              setState(() {
-                _selectedIndex = index;
-              });
-            },
-            backgroundColor: AppTheme.cardDark,
-            indicatorColor: AppTheme.primaryIndigo.withValues(alpha: 0.3),
-            leading: Padding(
-              padding: EdgeInsets.all(16.0),
-              child: Column(
-                children: [
-                  Icon(
-                    Icons.psychology,
-                    size: 40,
-                    color: AppTheme.primaryIndigo,
-                  ),
-                  SizedBox(height: 8),
-                  Text(
-                    'MindTwin',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: AppTheme.primaryIndigo,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            trailing: Padding(
-              padding: const EdgeInsets.only(bottom: 16),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Divider(color: AppColors.ink12, height: 12),
-                  IconButton(
-                    onPressed: _logout,
-                    icon: const Icon(Icons.logout_rounded),
-                    tooltip: 'Logout',
-                    color: Colors.redAccent,
-                  ),
-                  const Text(
-                    'Logout',
-                    style: TextStyle(
-                      color: Colors.redAccent,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            labelType: NavigationRailLabelType.all,
-            destinations: _destinations,
-          ),
-          const VerticalDivider(thickness: 1, width: 1),
-          // Main Content
-          Expanded(
-            child: _tabs[_selectedIndex],
-          ),
-        ],
-      ),
->>>>>>> c33b9b9 (Add MindTwin prototype)
     );
   }
 

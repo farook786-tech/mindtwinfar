@@ -31,15 +31,12 @@ class _SimulatorTabState extends State<SimulatorTab> {
   String? _geminiExplanation;
   List<_ApiIntervention> _apiRecommendations = const [];
 
-<<<<<<< HEAD
   // Realtime streams cached for the lifetime of the signed-in therapist.
   String? _streamsTherapistId;
   Stream<QuerySnapshot<Map<String, dynamic>>>? _patientsStream;
   final Map<String, Stream<QuerySnapshot<Map<String, dynamic>>>> _logStreams = {};
   final Map<String, Stream<QuerySnapshot<Map<String, dynamic>>>> _assessmentStreams = {};
 
-=======
->>>>>>> c33b9b9 (Add MindTwin prototype)
   static const List<_SimulatorIntervention> _options = [
     _SimulatorIntervention('Crisis Support', '🆘', 0.42),
     _SimulatorIntervention('Increase Sessions', '📈', 0.30),
@@ -172,7 +169,6 @@ class _SimulatorTabState extends State<SimulatorTab> {
       );
     }
 
-<<<<<<< HEAD
     // Cache the realtime queries: setState (choosing an intervention, loading
     // an explanation) must not tear down and re-subscribe the Firestore
     // listeners on every rebuild.
@@ -187,8 +183,6 @@ class _SimulatorTabState extends State<SimulatorTab> {
       _assessmentStreams.clear();
     }
 
-=======
->>>>>>> c33b9b9 (Add MindTwin prototype)
     return Container(
       decoration: const BoxDecoration(
         gradient: LinearGradient(
@@ -198,15 +192,7 @@ class _SimulatorTabState extends State<SimulatorTab> {
         ),
       ),
       child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-<<<<<<< HEAD
         stream: _patientsStream,
-=======
-        stream: FirebaseFirestore.instance
-            .collection('users')
-            .where('role', isEqualTo: 'patient')
-            .where('therapistId', isEqualTo: therapistId)
-            .snapshots(),
->>>>>>> c33b9b9 (Add MindTwin prototype)
         builder: (context, patientSnapshot) {
           if (patientSnapshot.connectionState == ConnectionState.waiting) {
             return Center(child: CircularProgressIndicator(color: AppTheme.primaryIndigo));
@@ -235,7 +221,6 @@ class _SimulatorTabState extends State<SimulatorTab> {
           );
 
           return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-<<<<<<< HEAD
             stream: _logStreams.putIfAbsent(
               selected.id,
               () => FirebaseFirestore.instance
@@ -258,24 +243,6 @@ class _SimulatorTabState extends State<SimulatorTab> {
                       .limit(10)
                       .snapshots(),
                 ),
-=======
-            stream: FirebaseFirestore.instance
-                .collection('daily_logs')
-                .where('patientId', isEqualTo: selected.id)
-                .where('therapistId', isEqualTo: therapistId)
-                .orderBy('timestamp', descending: true)
-                .limit(20)
-                .snapshots(),
-            builder: (context, logSnapshot) {
-              return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-                stream: FirebaseFirestore.instance
-                    .collection('clinical_assessments')
-                    .where('patientId', isEqualTo: selected.id)
-                    .where('therapistId', isEqualTo: therapistId)
-                    .orderBy('timestamp', descending: true)
-                    .limit(10)
-                    .snapshots(),
->>>>>>> c33b9b9 (Add MindTwin prototype)
                 builder: (context, assessmentSnapshot) {
                   final logs = (logSnapshot.data?.docs ?? const [])
                       .map((e) => e.data())

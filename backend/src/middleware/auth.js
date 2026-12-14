@@ -20,20 +20,9 @@ const authMiddleware = async (req, res, next) => {
       // is restored via Firebase Auth without a local backend JWT).
       const admin = getFirebaseAdmin();
       if (admin) {
-<<<<<<< HEAD
-        const fbDecoded = await admin.auth().verifyIdToken(token);
-        req.userId = fbDecoded.uid;
-        req.userRole = fbDecoded.role || 'patient';
-=======
-        // checkRevoked=true so a token invalidated by an admin (password
-        // change, disabled account, explicit revocation) cannot keep working.
         const fbDecoded = await admin.auth().verifyIdToken(token, true);
         req.userId = fbDecoded.uid;
-        // SECURITY: never default a missing role claim to 'patient' (or any
-        // privileged role). An absent claim means "no clinical privileges";
-        // only self-access by uid is still allowed downstream.
         req.userRole = typeof fbDecoded.role === 'string' ? fbDecoded.role : '';
->>>>>>> c33b9b9 (Add MindTwin prototype)
         return next();
       }
       throw new Error('Invalid token');
@@ -52,7 +41,6 @@ const requireRole = (allowedRoles) => {
   };
 };
 
-<<<<<<< HEAD
 // Resolve a patient row from either the internal patient id or the user id
 // (Firebase UID for Firebase accounts).
 const findPatientRow = (idOrUserId) => {
@@ -86,31 +74,6 @@ const canAccessPatient = (req, patientId) => {
 
 // Middleware: rejects a patient who tries to access another patient's record,
 // and rejects a therapist who is not assigned to the patient.
-=======
-// Returns true when the authenticated caller may access the given patient record.
-// Admin may access any record; a patient may only access their own record
-// (identified by their Firebase UID or their local patient profile id); a
-// therapist may only access a patient assigned to them (`patients.therapist_id`).
-// This mirrors firestore.rules isTherapistOf() / sessionBrief.js.
-const canAccessPatient = (req, patientId) => {
-  if (!patientId) return true;
-  if (req.userRole === 'admin') return true;
-  if (patientId === req.userId) return true;
-  try {
-    const database = DatabaseService.getInstance().getDB();
-    const row = database.prepare(
-      'SELECT id, user_id, therapist_id FROM patients WHERE id = ? OR user_id = ?'
-    ).get(patientId, patientId);
-    if (!row) return false;
-    if (row.user_id === req.userId) return true;
-    // Therapists only get access to patients actually assigned to them.
-    if (req.userRole === 'therapist' && row.therapist_id === req.userId) return true;
-  } catch (_) {}
-  return false;
-};
-
-// Middleware: rejects a patient who tries to access another patient's record.
->>>>>>> c33b9b9 (Add MindTwin prototype)
 const requirePatientAccess = (req, res, next) => {
   const patientId = req.params.patientId || req.body.patientId;
   if (patientId && !canAccessPatient(req, patientId)) {
@@ -133,10 +96,7 @@ module.exports = {
   authMiddleware,
   requireRole,
   canAccessPatient,
-<<<<<<< HEAD
   findPatientRow,
-=======
->>>>>>> c33b9b9 (Add MindTwin prototype)
   requirePatientAccess,
   requireTherapistSelf
 };

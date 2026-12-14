@@ -199,7 +199,6 @@ router.post('/alerts/:alertId/acknowledge', authMiddleware, requireRole(['therap
     const { actionTaken } = req.body;
 
     const database = db.getDB();
-<<<<<<< HEAD
     const alert = database.prepare(`
       SELECT ca.id, ca.therapist_id, p.therapist_id AS patient_therapist_id
       FROM clinical_alerts ca
@@ -216,8 +215,6 @@ router.post('/alerts/:alertId/acknowledge', authMiddleware, requireRole(['therap
       return res.status(403).json({ error: 'Only the assigned therapist can acknowledge this alert' });
     }
 
-=======
->>>>>>> c33b9b9 (Add MindTwin prototype)
     database.prepare(`
       UPDATE clinical_alerts
       SET status = 'acknowledged', acknowledged_at = datetime('now'), action_taken = ?

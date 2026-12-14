@@ -1,10 +1,6 @@
-<<<<<<< HEAD
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
-=======
-import 'package:cloud_firestore/cloud_firestore.dart';
->>>>>>> c33b9b9 (Add MindTwin prototype)
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -13,11 +9,8 @@ import '../../core/widgets/app_card.dart';
 import '../../services/auth_service.dart';
 import '../../services/backend_api_service.dart';
 import '../../services/database_service.dart';
-<<<<<<< HEAD
 import '../../services/patient_data_export_service.dart';
 import '../../services/privacy_settings_service.dart';
-=======
->>>>>>> c33b9b9 (Add MindTwin prototype)
 import '../../utils/export_storage.dart';
 import '../../widgets/caregiver_consent_section.dart';
 import '../caregiver/caregiver_home_screen.dart';
@@ -34,7 +27,6 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
   late final AuthService _authService;
   late final BackendApiService _backendApiService;
   final TextEditingController _backendUrlController = TextEditingController();
-<<<<<<< HEAD
 
   bool _privacyLoaded = false;
   bool _privacySaving = false;
@@ -46,19 +38,6 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
   bool _isTestingBackend = false;
   bool _isAutoDetectingBackend = false;
   bool _statusIsError = false;
-=======
-  
-  bool _hipaaCompliantSharing = true;
-  bool _federatedResearch = false;
-  bool _anonymousDataSharing = true;
-  bool _thirdPartyAnalytics = false;
-  /// Real, server-backed consent for live heart rate from the watch.
-  bool _shareLiveHeartRate = true;
-  bool _savingLiveHeartRate = false;
-  bool _isLoading = false;
-  bool _isTestingBackend = false;
-  bool _isAutoDetectingBackend = false;
->>>>>>> c33b9b9 (Add MindTwin prototype)
   String? _statusMessage;
 
   @override
@@ -67,7 +46,6 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
     _dbService = DatabaseService();
     _authService = AuthService();
     _backendApiService = BackendApiService();
-<<<<<<< HEAD
     _loadCachedPrivacySettings();
     _subscribePrivacySettings();
     _loadBackendUrl();
@@ -76,57 +54,6 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
   @override
   void dispose() {
     _privacySubscription?.cancel();
-=======
-    _loadPrivacySettings();
-    _loadLiveHeartRateConsent();
-    _loadBackendUrl();
-  }
-
-  /// Reads `users/{uid}.settings.liveHeartRateConsent` (absent = on, the demo default).
-  Future<void> _loadLiveHeartRateConsent() async {
-    final userId = _authService.currentUserId;
-    if (userId == null) return;
-    try {
-      final snap = await FirebaseFirestore.instance.collection('users').doc(userId).get();
-      final settings = snap.data()?['settings'];
-      final value = settings is Map ? settings['liveHeartRateConsent'] : null;
-      if (!mounted) return;
-      setState(() => _shareLiveHeartRate = value != false);
-    } on FirebaseException catch (e) {
-      debugPrint('[Ethics] live HR consent read failed: ${e.code}');
-    }
-  }
-
-  /// Writes the consent flag the therapist app checks before showing heart rate.
-  Future<void> _setLiveHeartRateConsent(bool value) async {
-    final userId = _authService.currentUserId;
-    setState(() => _shareLiveHeartRate = value);
-    if (userId == null) return;
-    setState(() => _savingLiveHeartRate = true);
-    try {
-      await FirebaseFirestore.instance.collection('users').doc(userId).set({
-        'settings': {'liveHeartRateConsent': value},
-      }, SetOptions(merge: true));
-      if (!mounted) return;
-      setState(() {
-        _savingLiveHeartRate = false;
-        _statusMessage = value
-            ? 'Live heart-rate sharing is on. Your therapist can see it.'
-            : 'Live heart-rate sharing is off. Your therapist no longer sees heart rate.';
-      });
-    } on FirebaseException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _savingLiveHeartRate = false;
-        _shareLiveHeartRate = !value;
-        _statusMessage = 'Could not save the heart-rate setting (${e.code}). Try again.';
-      });
-    }
-  }
-
-  @override
-  void dispose() {
->>>>>>> c33b9b9 (Add MindTwin prototype)
     _backendUrlController.dispose();
     super.dispose();
   }
@@ -150,10 +77,7 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
     setState(() {
       _isTestingBackend = true;
       _statusMessage = null;
-<<<<<<< HEAD
       _statusIsError = false;
-=======
->>>>>>> c33b9b9 (Add MindTwin prototype)
     });
 
     await _backendApiService.setManualBaseUrl(raw);
@@ -162,10 +86,7 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
     if (!mounted) return;
     setState(() {
       _isTestingBackend = false;
-<<<<<<< HEAD
       _statusIsError = !ok;
-=======
->>>>>>> c33b9b9 (Add MindTwin prototype)
       _statusMessage = ok
           ? 'Cloud backend connected successfully.'
           : 'Could not reach backend. Ensure phone and server are on same Wi-Fi and URL is correct.';
@@ -175,10 +96,7 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
   Future<void> _autoDetectBackendUrl() async {
     setState(() {
       _isAutoDetectingBackend = true;
-<<<<<<< HEAD
       _statusIsError = false;
-=======
->>>>>>> c33b9b9 (Add MindTwin prototype)
       _statusMessage = 'Scanning local network for MindTwin backend...';
     });
 
@@ -187,42 +105,28 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
     if (!mounted) return;
     setState(() {
       _isAutoDetectingBackend = false;
-<<<<<<< HEAD
       _statusIsError = detected == null;
-=======
->>>>>>> c33b9b9 (Add MindTwin prototype)
       if (detected != null) {
         _backendUrlController.text = detected;
         _statusMessage = 'Backend auto-detected and saved: $detected';
       } else {
-<<<<<<< HEAD
         _statusMessage =
             'Auto-detect failed. Enter URL manually (example: http://192.168.1.10:5000).';
-=======
-        _statusMessage = 'Auto-detect failed. Enter URL manually (example: http://192.168.1.10:5000).';
->>>>>>> c33b9b9 (Add MindTwin prototype)
       }
     });
   }
 
-<<<<<<< HEAD
   Future<void> _loadCachedPrivacySettings() async {
     final userId = _authService.currentUserId;
     if (userId == null) {
       if (mounted) setState(() => _privacyLoaded = true);
       return;
     }
-=======
-  Future<void> _loadPrivacySettings() async {
-    final userId = _authService.currentUserId;
-    if (userId == null) return;
->>>>>>> c33b9b9 (Add MindTwin prototype)
 
     final prefs = await SharedPreferences.getInstance();
     if (!mounted) return;
 
     setState(() {
-<<<<<<< HEAD
       _privacySettings = PrivacySettings(
         hipaaCompliantSharing: prefs.getBool('privacy_${userId}_hipaa') ?? true,
         federatedResearch:
@@ -338,29 +242,6 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
         backgroundColor: isError ? AppTheme.riskRed : null,
       ),
     );
-=======
-      _hipaaCompliantSharing = prefs.getBool('privacy_${userId}_hipaa') ?? true;
-      _federatedResearch = prefs.getBool('privacy_${userId}_federated') ?? false;
-      _anonymousDataSharing = prefs.getBool('privacy_${userId}_anonymous') ?? true;
-      _thirdPartyAnalytics = prefs.getBool('privacy_${userId}_analytics') ?? false;
-    });
-  }
-
-  Future<void> _savePrivacySettings() async {
-    final userId = _authService.currentUserId;
-    if (userId == null) return;
-
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('privacy_${userId}_hipaa', _hipaaCompliantSharing);
-    await prefs.setBool('privacy_${userId}_federated', _federatedResearch);
-    await prefs.setBool('privacy_${userId}_anonymous', _anonymousDataSharing);
-    await prefs.setBool('privacy_${userId}_analytics', _thirdPartyAnalytics);
-
-    if (!mounted) return;
-    setState(() {
-      _statusMessage = 'Preferences saved. Sharing rules are now active for this account.';
-    });
->>>>>>> c33b9b9 (Add MindTwin prototype)
   }
 
   @override
@@ -418,7 +299,6 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
               'Data Sharing Preferences',
               style: Theme.of(context).textTheme.titleLarge,
             ),
-<<<<<<< HEAD
             const SizedBox(height: 4),
             Text(
               'Saved to your account and applied on every device in real time.',
@@ -428,8 +308,6 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
               const SizedBox(height: 10),
               const LinearProgressIndicator(minHeight: 2),
             ],
-=======
->>>>>>> c33b9b9 (Add MindTwin prototype)
             const SizedBox(height: 16),
 
             const CaregiverConsentSection(),
@@ -439,12 +317,8 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
               child: OutlinedButton.icon(
                 onPressed: () => Navigator.push(
                   context,
-<<<<<<< HEAD
                   MaterialPageRoute(
                       builder: (_) => const CaregiverHomeScreen()),
-=======
-                  MaterialPageRoute(builder: (_) => const CaregiverHomeScreen()),
->>>>>>> c33b9b9 (Add MindTwin prototype)
                 ),
                 icon: const Icon(Icons.family_restroom_rounded),
                 label: const Text('Open Caregiver Companion View'),
@@ -452,7 +326,6 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
             ),
             const SizedBox(height: 16),
 
-<<<<<<< HEAD
             // HIPAA Compliant Sharing
             _buildControlCard(
               title: 'HIPAA-Compliant Sharing',
@@ -462,30 +335,6 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
                 _privacySettings.copyWith(hipaaCompliantSharing: value),
                 successMessage: 'HIPAA-compliant sharing preference saved.',
               ),
-=======
-            // Live heart rate (server-backed consent, checked by the therapist app).
-            _buildControlCard(
-              title: 'Share Live Heart Rate',
-              description: _shareLiveHeartRate
-                  ? 'Your watch heart rate is visible to your therapist'
-                  : 'Your therapist cannot see your watch heart rate',
-              value: _shareLiveHeartRate,
-              onChanged: _savingLiveHeartRate ? null : (value) => _setLiveHeartRateConsent(value),
-              icon: Icons.monitor_heart_outlined,
-              recommended: true,
-            ),
-            const SizedBox(height: 12),
-
-            // Data sharing with the care team (setting only, no compliance claim).
-            _buildControlCard(
-              title: 'Share Data with Your Care Team',
-              description: 'Check-ins and vitals are shared with your linked therapist',
-              value: _hipaaCompliantSharing,
-              onChanged: (value) {
-                setState(() => _hipaaCompliantSharing = value);
-                _savePrivacySettings();
-              },
->>>>>>> c33b9b9 (Add MindTwin prototype)
               icon: Icons.health_and_safety,
               recommended: true,
             ),
@@ -495,19 +344,11 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
             _buildControlCard(
               title: 'Federated Research',
               description: 'Help improve AI while keeping data private',
-<<<<<<< HEAD
               value: _privacySettings.federatedResearch,
               onChanged: (value) => _updatePrivacy(
                 _privacySettings.copyWith(federatedResearch: value),
                 successMessage: 'Federated research preference saved.',
               ),
-=======
-              value: _federatedResearch,
-              onChanged: (value) {
-                setState(() => _federatedResearch = value);
-                _savePrivacySettings();
-              },
->>>>>>> c33b9b9 (Add MindTwin prototype)
               icon: Icons.science,
               recommended: false,
             ),
@@ -517,19 +358,11 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
             _buildControlCard(
               title: 'Anonymous Sharing',
               description: 'Share fully anonymized insights for research',
-<<<<<<< HEAD
               value: _privacySettings.anonymousDataSharing,
               onChanged: (value) => _updatePrivacy(
                 _privacySettings.copyWith(anonymousDataSharing: value),
                 successMessage: 'Anonymous sharing preference saved.',
               ),
-=======
-              value: _anonymousDataSharing,
-              onChanged: (value) {
-                setState(() => _anonymousDataSharing = value);
-                _savePrivacySettings();
-              },
->>>>>>> c33b9b9 (Add MindTwin prototype)
               icon: Icons.cloud_upload,
               recommended: false,
             ),
@@ -539,19 +372,11 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
             _buildControlCard(
               title: 'Third-Party Analytics',
               description: 'Allow usage data collection for app improvement',
-<<<<<<< HEAD
               value: _privacySettings.thirdPartyAnalytics,
               onChanged: (value) => _updatePrivacy(
                 _privacySettings.copyWith(thirdPartyAnalytics: value),
                 successMessage: 'Analytics preference saved.',
               ),
-=======
-              value: _thirdPartyAnalytics,
-              onChanged: (value) {
-                setState(() => _thirdPartyAnalytics = value);
-                _savePrivacySettings();
-              },
->>>>>>> c33b9b9 (Add MindTwin prototype)
               icon: Icons.analytics,
               recommended: false,
             ),
@@ -562,7 +387,6 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
                 margin: const EdgeInsets.only(bottom: 16),
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-<<<<<<< HEAD
                   color:
                       (_statusIsError ? AppTheme.riskRed : AppTheme.safeGreen)
                           .withValues(alpha: 0.12),
@@ -571,22 +395,14 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
                         (_statusIsError ? AppTheme.riskRed : AppTheme.safeGreen)
                             .withValues(alpha: 0.35),
                   ),
-=======
-                  color: AppTheme.safeGreen.withValues(alpha: 0.12),
-                  border: Border.all(color: AppTheme.safeGreen.withValues(alpha: 0.35)),
->>>>>>> c33b9b9 (Add MindTwin prototype)
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
                   _statusMessage!,
-<<<<<<< HEAD
                   style: TextStyle(
                     color: _statusIsError ? AppTheme.riskRed : AppColors.ink,
                     fontSize: 12,
                   ),
-=======
-                  style: TextStyle(color: AppColors.ink, fontSize: 12),
->>>>>>> c33b9b9 (Add MindTwin prototype)
                 ),
               ),
 
@@ -612,12 +428,8 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton.icon(
-<<<<<<< HEAD
                       onPressed:
                           _isTestingBackend ? null : _saveAndTestBackendUrl,
-=======
-                      onPressed: _isTestingBackend ? null : _saveAndTestBackendUrl,
->>>>>>> c33b9b9 (Add MindTwin prototype)
                       icon: _isTestingBackend
                           ? const SizedBox(
                               width: 14,
@@ -625,26 +437,18 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
                           : const Icon(Icons.cloud_done),
-<<<<<<< HEAD
                       label: Text(_isTestingBackend
                           ? 'Testing...'
                           : 'Save & Test Connection'),
-=======
-                      label: Text(_isTestingBackend ? 'Testing...' : 'Save & Test Connection'),
->>>>>>> c33b9b9 (Add MindTwin prototype)
                     ),
                   ),
                   const SizedBox(height: 8),
                   SizedBox(
                     width: double.infinity,
                     child: OutlinedButton.icon(
-<<<<<<< HEAD
                       onPressed: _isAutoDetectingBackend
                           ? null
                           : _autoDetectBackendUrl,
-=======
-                      onPressed: _isAutoDetectingBackend ? null : _autoDetectBackendUrl,
->>>>>>> c33b9b9 (Add MindTwin prototype)
                       icon: _isAutoDetectingBackend
                           ? const SizedBox(
                               width: 14,
@@ -699,11 +503,7 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
               description: 'Permanently remove all your data',
               onPressed: _deleteData,
               color: AppTheme.riskRed,
-<<<<<<< HEAD
               isLoading: _isDeleting,
-=======
-              isLoading: false,
->>>>>>> c33b9b9 (Add MindTwin prototype)
             ),
             const SizedBox(height: 32),
           ],
@@ -716,11 +516,7 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
     required String title,
     required String description,
     required bool value,
-<<<<<<< HEAD
     required ValueChanged<bool> onChanged,
-=======
-    required ValueChanged<bool>? onChanged,
->>>>>>> c33b9b9 (Add MindTwin prototype)
     required IconData icon,
     required bool recommended,
   }) {
@@ -789,11 +585,7 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
           const SizedBox(width: 16),
           Switch(
             value: value,
-<<<<<<< HEAD
             onChanged: (!_privacyLoaded || _privacySaving) ? null : onChanged,
-=======
-            onChanged: onChanged,
->>>>>>> c33b9b9 (Add MindTwin prototype)
             activeThumbColor: AppTheme.primaryIndigo,
           ),
         ],
@@ -878,7 +670,6 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
   }
 
   Future<void> _downloadTotalDataPdf() async {
-<<<<<<< HEAD
     if (_isLoading || _isDeleting) return;
     setState(() {
       _isLoading = true;
@@ -927,27 +718,11 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
         return valueOf(raw);
       }
 
-=======
-    setState(() => _isLoading = true);
-
-    try {
-      final userId = _authService.currentUserId;
-      if (userId == null) throw Exception('Not authenticated');
-
-      final logs = await _dbService.getDailyLogs(userId);
-      final journals = await _dbService.getVoiceJournals(userId);
-      final alerts = await _dbService.getCrisisAlerts(userId);
-
-      final pdf = pw.Document();
-      final generatedAt = DateTime.now();
-
->>>>>>> c33b9b9 (Add MindTwin prototype)
       pdf.addPage(
         pw.MultiPage(
           build: (context) => [
             pw.Header(
               level: 0,
-<<<<<<< HEAD
               child: pw.Text('MindTwin Patient Data Export',
                   style: const pw.TextStyle(fontSize: 22)),
             ),
@@ -1106,66 +881,10 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
       );
 
       // Native: documents directory. Web: browser download.
-=======
-              child: pw.Text('MindTwin Patient Data Export', style: const pw.TextStyle(fontSize: 22)),
-            ),
-            pw.Text('Generated: ${generatedAt.toIso8601String()}'),
-            pw.Text('User ID: $userId'),
-            pw.SizedBox(height: 10),
-            pw.Text('Summary', style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold)),
-            pw.Bullet(text: 'Daily Logs: ${logs.length}'),
-            pw.Bullet(text: 'Voice Journals: ${journals.length}'),
-            pw.Bullet(text: 'Crisis Alerts: ${alerts.length}'),
-            pw.SizedBox(height: 16),
-            pw.Text('Daily Logs', style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold)),
-            if (logs.isEmpty)
-              pw.Text('No daily logs found.')
-            else
-              ...logs.take(200).map(
-                (log) => pw.Padding(
-                  padding: const pw.EdgeInsets.only(bottom: 6),
-                  child: pw.Text(
-                    '${log.date}: mood ${log.moodScore?.toStringAsFixed(1) ?? '—'}, anxiety ${log.anxietyLevel?.toStringAsFixed(1) ?? '—'}, sleep ${log.sleepHours != null ? '${log.sleepHours!.toStringAsFixed(1)}h' : '—'}, wellbeing ${log.wellbeingScore?.toStringAsFixed(1) ?? '—'}',
-                  ),
-                ),
-              ),
-            pw.SizedBox(height: 16),
-            pw.Text('Voice Journals', style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold)),
-            if (journals.isEmpty)
-              pw.Text('No voice journals found.')
-            else
-              ...journals.take(200).map(
-                (entry) => pw.Padding(
-                  padding: const pw.EdgeInsets.only(bottom: 6),
-                  child: pw.Text(
-                    '${entry['date'] ?? entry['timestamp'] ?? 'Unknown date'}: duration ${entry['duration'] ?? '-'} sec, sentiment ${entry['sentimentScore'] ?? '-'}',
-                  ),
-                ),
-              ),
-            pw.SizedBox(height: 16),
-            pw.Text('Crisis Alerts', style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold)),
-            if (alerts.isEmpty)
-              pw.Text('No crisis alerts found.')
-            else
-              ...alerts.take(200).map(
-                (alert) => pw.Padding(
-                  padding: const pw.EdgeInsets.only(bottom: 6),
-                  child: pw.Text(
-                    '${alert.timestamp.toIso8601String()}: ${alert.severity.toUpperCase()} - ${alert.reason} (${alert.status})',
-                  ),
-                ),
-              ),
-          ],
-        ),
-      );
-      
-      // Save the export (documents dir on native, browser download on web)
->>>>>>> c33b9b9 (Add MindTwin prototype)
       final timestamp = DateTime.now().millisecondsSinceEpoch;
       final fileName = 'mindtwin_total_data_$timestamp.pdf';
       final savedPath = await saveExportFile(fileName, await pdf.save());
 
-<<<<<<< HEAD
       if (!mounted) return;
       setState(() {
         _isLoading = false;
@@ -1272,96 +991,6 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
         _statusMessage = 'Deletion failed. Please try again.';
       });
       _showSnack('Could not delete your data: $e', isError: true);
-=======
-      // Save export date to database
-      await _dbService.setDataExportDate(userId);
-
-      if (mounted) {
-        setState(() => _isLoading = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('✅ PDF downloaded: $savedPath'),
-            backgroundColor: AppTheme.safeGreen,
-            duration: const Duration(seconds: 4),
-          ),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() => _isLoading = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('❌ PDF export error: $e'),
-            backgroundColor: AppTheme.riskRed,
-          ),
-        );
-      }
-    }
-  }
-
-  Future<void> _deleteData() async {
-    // Show confirmation dialog
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppTheme.cardDark,
-        title: Text(
-          '⚠️ Delete All Data?',
-          style: TextStyle(color: AppColors.ink),
-        ),
-        content: Text(
-          'This will permanently delete all your data. This action cannot be undone.',
-          style: TextStyle(color: AppColors.ink70),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete', style: TextStyle(color: Color(0xFFef4444))),
-          ),
-        ],
-      ),
-    );
-
-    if (confirmed != true) return;
-
-    try {
-      setState(() => _isLoading = true);
-      
-      final userId = _authService.currentUserId;
-      if (userId == null) throw Exception('Not authenticated');
-
-      // Delete only current user data
-      await _dbService.deleteUserData(userId);
-      await _dbService.setDataDeleteDate(userId);
-      
-      // Logout
-      await _authService.logout();
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('🗑️ All data deleted. Goodbye!'),
-            backgroundColor: Color(0xFFef4444),
-          ),
-        );
-        
-        Future.delayed(const Duration(seconds: 2), () {
-          if (!mounted) return;
-          Navigator.of(context).pushNamedAndRemoveUntil('/auth', (route) => false);
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() => _isLoading = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e')),
-        );
-      }
->>>>>>> c33b9b9 (Add MindTwin prototype)
     }
   }
 
@@ -1393,7 +1022,6 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
 
 • Your health data is YOUR property
 • We never sell your data
-<<<<<<< HEAD
 • End-to-end encryption for transmissions
 • Local-first storage architecture
 • HIPAA & GDPR compliant
@@ -1401,17 +1029,6 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
 • Regular security audits
 • Transparent data practices
 
-=======
-• Data is encrypted in transit (TLS) and stored in Google Firebase
-• Only you and the therapist you are linked to can read your data
-• You can turn live heart-rate sharing off at any time
-• Right to deletion & portability
-• Transparent data practices
-
-Note: MindTwin is a prototype. A formal HIPAA/GDPR compliance programme
-(provider agreements, audits) is required before clinical deployment.
-
->>>>>>> c33b9b9 (Add MindTwin prototype)
 Contact: privacy@mindtwin.ai''',
                 style: TextStyle(
                   color: AppColors.ink70,
@@ -1432,7 +1049,6 @@ Contact: privacy@mindtwin.ai''',
     );
   }
 }
-<<<<<<< HEAD
 
 /// Requires the patient to type DELETE, so a stray tap cannot erase a record.
 class _DeleteAllDataDialog extends StatefulWidget {
@@ -1495,5 +1111,3 @@ class _DeleteAllDataDialogState extends State<_DeleteAllDataDialog> {
     );
   }
 }
-=======
->>>>>>> c33b9b9 (Add MindTwin prototype)

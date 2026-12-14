@@ -5,10 +5,7 @@ from typing import List
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import crisis_rules  # noqa: E402  (shared lexicon: crisis_lexicon.json)
-<<<<<<< HEAD
 import emotion_service  # noqa: E402  (journal emotion model)
-=======
->>>>>>> c33b9b9 (Add MindTwin prototype)
 
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
@@ -16,7 +13,6 @@ from pydantic import BaseModel
 
 MODEL_PATH = os.path.join(os.path.dirname(__file__), "crisis_classifier.pkl")
 VECTORIZER_PATH = os.path.join(os.path.dirname(__file__), "vectorizer.pkl")
-<<<<<<< HEAD
 MODEL_VERSION = "v1.1.0"
 
 app = FastAPI(
@@ -24,14 +20,6 @@ app = FastAPI(
     description="TF-IDF + Logistic Regression crisis triage (crisis_classifier.pkl) "
     "and journal emotion scoring (emotion_classifier.pkl). Returns raw model "
     "output only; escalation and clinical decisions are made by the Node bridge.",
-=======
-MODEL_VERSION = "v1.0.0"
-
-app = FastAPI(
-    title="MindTwin Crisis Detection ML Service",
-    description="TF-IDF + Logistic Regression crisis triage model. "
-    "Returns raw model output only; escalation decisions are made by the Node bridge.",
->>>>>>> c33b9b9 (Add MindTwin prototype)
     version=MODEL_VERSION,
 )
 
@@ -69,7 +57,6 @@ class PredictResponse(BaseModel):
     lexicon_version: str = ""
 
 
-<<<<<<< HEAD
 class EmotionRequest(BaseModel):
     text: str
 
@@ -94,13 +81,6 @@ def root():
     return {
         "service": "MindTwin Clinical ML Service",
         "status": "ok" if model is not None and emotion_service.emotion_model_ready() else "degraded",
-=======
-@app.get("/")
-def root():
-    return {
-        "service": "MindTwin Crisis Detection ML Service",
-        "status": "ok" if model is not None else "degraded",
->>>>>>> c33b9b9 (Add MindTwin prototype)
         "health": "/health",
         "docs": "/docs",
     }
@@ -112,10 +92,7 @@ def health():
         "status": "ok" if model is not None else "degraded",
         "model_version": MODEL_VERSION,
         "model_loaded": model is not None,
-<<<<<<< HEAD
         "emotion_model_loaded": emotion_service.emotion_model_ready(),
-=======
->>>>>>> c33b9b9 (Add MindTwin prototype)
         "lexicon_version": crisis_rules.LEXICON["version"],
         "model_threshold": crisis_rules.MODEL_THRESHOLD,
     }
@@ -166,7 +143,6 @@ def predict(payload: TextPayload):
         "model_version": MODEL_VERSION,
         **rule_fields,
     }
-<<<<<<< HEAD
 
 
 @app.post("/emotion", response_model=EmotionResponse)
@@ -187,5 +163,3 @@ def emotion(payload: EmotionRequest):
                 "model_version": emotion_service.EMOTION_MODEL_VERSION,
             },
         )
-=======
->>>>>>> c33b9b9 (Add MindTwin prototype)

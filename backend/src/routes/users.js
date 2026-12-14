@@ -2,11 +2,8 @@ const express = require('express');
 const { v4: uuidv4 } = require('uuid');
 const DatabaseService = require('../database/Database');
 const { authMiddleware } = require('../middleware/auth');
-<<<<<<< HEAD
 const { getFirebaseAdmin } = require('../services/FirebaseAdmin');
 const { deleteAccount } = require('../services/AccountDeletionService');
-=======
->>>>>>> c33b9b9 (Add MindTwin prototype)
 
 const router = express.Router();
 const db = DatabaseService.getInstance();
@@ -158,7 +155,6 @@ router.put('/me', authMiddleware, (req, res) => {
   }
 });
 
-<<<<<<< HEAD
 // Permanently delete the signed-in user's account.
 //
 // This is the only self-service destructive endpoint. It removes Firestore
@@ -198,6 +194,4 @@ router.delete('/me', authMiddleware, async (req, res) => {
   }
 });
 
-=======
->>>>>>> c33b9b9 (Add MindTwin prototype)
 module.exports = router;

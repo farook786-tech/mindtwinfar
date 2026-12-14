@@ -76,7 +76,6 @@ function createSemaphore(limit) {
         active += 1;
         return;
       }
-<<<<<<< HEAD
       // The releasing holder transfers its slot to this waiter (see release),
       // so `active` must not be incremented here: between the wake-up and the
       // resumed continuation another acquire() could otherwise also pass the
@@ -90,15 +89,6 @@ function createSemaphore(limit) {
         return;
       }
       active -= 1;
-=======
-      await new Promise((resolve) => waiters.push(resolve));
-      active += 1;
-    },
-    release() {
-      active -= 1;
-      const next = waiters.shift();
-      if (next) next();
->>>>>>> c33b9b9 (Add MindTwin prototype)
     },
     get active() { return active; },
   };
@@ -500,8 +490,4 @@ function createTriggerRunner({
   return { start, stop, flush, status, idle, engines, options: opts };
 }
 
-<<<<<<< HEAD
 module.exports = { createTriggerRunner, createSemaphore, versionOf, tsMillis, DEFAULTS };
-=======
-module.exports = { createTriggerRunner, versionOf, tsMillis, DEFAULTS };
->>>>>>> c33b9b9 (Add MindTwin prototype)

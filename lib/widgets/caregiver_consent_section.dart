@@ -31,14 +31,10 @@ class CaregiverConsentSection extends StatelessWidget {
               Expanded(
                 child: Text(
                   'Family / Caregiver Access',
-<<<<<<< HEAD
                   style: TextStyle(
                       color: AppColors.ink,
                       fontSize: 16,
                       fontWeight: FontWeight.bold),
-=======
-                  style: TextStyle(color: AppColors.ink, fontSize: 16, fontWeight: FontWeight.bold),
->>>>>>> c33b9b9 (Add MindTwin prototype)
                 ),
               ),
               TextButton.icon(
@@ -57,7 +53,6 @@ class CaregiverConsentSection extends StatelessWidget {
           StreamBuilder<List<CaregiverLink>>(
             stream: CaregiverService.instance.streamMyCaregivers(uid),
             builder: (context, snap) {
-<<<<<<< HEAD
               if (snap.hasError) {
                 return Text(
                   'Could not load caregiver access. Check your connection; this list updates automatically when it returns.',
@@ -72,9 +67,6 @@ class CaregiverConsentSection extends StatelessWidget {
               }
 
               final links = CaregiverService.visibleLinks(snap.data!);
-=======
-              final links = snap.data ?? const <CaregiverLink>[];
->>>>>>> c33b9b9 (Add MindTwin prototype)
               if (links.isEmpty) {
                 return Text(
                   'No caregivers linked yet.',
@@ -96,7 +88,6 @@ class CaregiverConsentSection extends StatelessWidget {
                         Row(
                           children: [
                             Expanded(
-<<<<<<< HEAD
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
@@ -136,37 +127,12 @@ class CaregiverConsentSection extends StatelessWidget {
                                   ? 'Cancel invitation'
                                   : 'Revoke access',
                               onPressed: () => _confirmRevoke(context, link),
-=======
-                              child: Text(
-                                link.caregiverEmail,
-                                style: TextStyle(color: AppColors.ink, fontWeight: FontWeight.w600),
-                              ),
-                            ),
-                            Chip(
-                              label: Text(link.status.toUpperCase(), style: const TextStyle(fontSize: 10)),
-                              visualDensity: VisualDensity.compact,
-                            ),
-                            if (link.status == 'pending')
-                              IconButton(
-                                icon: Icon(Icons.email_outlined, color: AppTheme.accentCyan, size: 20),
-                                tooltip: 'Send invite email',
-                                onPressed: () => _openInviteEmail(
-                                  caregiverEmail: link.caregiverEmail,
-                                  patientName: link.patientName,
-                                ),
-                              ),
-                            IconButton(
-                              icon: Icon(Icons.delete_outline, color: AppTheme.riskRed, size: 20),
-                              tooltip: 'Revoke access',
-                              onPressed: () => CaregiverService.instance.revokeLink(link.id),
->>>>>>> c33b9b9 (Add MindTwin prototype)
                             ),
                           ],
                         ),
                         SwitchListTile(
                           dense: true,
                           contentPadding: EdgeInsets.zero,
-<<<<<<< HEAD
                           title: const Text('Share crisis / SOS alerts',
                               style: TextStyle(fontSize: 13)),
                           value: link.consent.shareCrisisAlerts,
@@ -177,15 +143,6 @@ class CaregiverConsentSection extends StatelessWidget {
                               shareCrisisAlerts: v,
                               shareWellnessStatus:
                                   link.consent.shareWellnessStatus,
-=======
-                          title: const Text('Share crisis / SOS alerts', style: TextStyle(fontSize: 13)),
-                          value: link.consent.shareCrisisAlerts,
-                          onChanged: (v) => CaregiverService.instance.updateConsent(
-                            link.id,
-                            CaregiverConsent(
-                              shareCrisisAlerts: v,
-                              shareWellnessStatus: link.consent.shareWellnessStatus,
->>>>>>> c33b9b9 (Add MindTwin prototype)
                               shareMedications: link.consent.shareMedications,
                             ),
                           ),
@@ -193,19 +150,12 @@ class CaregiverConsentSection extends StatelessWidget {
                         SwitchListTile(
                           dense: true,
                           contentPadding: EdgeInsets.zero,
-<<<<<<< HEAD
                           title: const Text('Share wellness status',
                               style: TextStyle(fontSize: 13)),
                           value: link.consent.shareWellnessStatus,
                           onChanged: (v) => _saveConsent(
                             context,
                             link,
-=======
-                          title: const Text('Share wellness status', style: TextStyle(fontSize: 13)),
-                          value: link.consent.shareWellnessStatus,
-                          onChanged: (v) => CaregiverService.instance.updateConsent(
-                            link.id,
->>>>>>> c33b9b9 (Add MindTwin prototype)
                             CaregiverConsent(
                               shareCrisisAlerts: link.consent.shareCrisisAlerts,
                               shareWellnessStatus: v,
@@ -216,7 +166,6 @@ class CaregiverConsentSection extends StatelessWidget {
                         SwitchListTile(
                           dense: true,
                           contentPadding: EdgeInsets.zero,
-<<<<<<< HEAD
                           title: const Text('Share medication adherence',
                               style: TextStyle(fontSize: 13)),
                           value: link.consent.shareMedications,
@@ -227,15 +176,6 @@ class CaregiverConsentSection extends StatelessWidget {
                               shareCrisisAlerts: link.consent.shareCrisisAlerts,
                               shareWellnessStatus:
                                   link.consent.shareWellnessStatus,
-=======
-                          title: const Text('Share medication adherence', style: TextStyle(fontSize: 13)),
-                          value: link.consent.shareMedications,
-                          onChanged: (v) => CaregiverService.instance.updateConsent(
-                            link.id,
-                            CaregiverConsent(
-                              shareCrisisAlerts: link.consent.shareCrisisAlerts,
-                              shareWellnessStatus: link.consent.shareWellnessStatus,
->>>>>>> c33b9b9 (Add MindTwin prototype)
                               shareMedications: v,
                             ),
                           ),
@@ -252,7 +192,6 @@ class CaregiverConsentSection extends StatelessWidget {
     );
   }
 
-<<<<<<< HEAD
   Future<void> _saveConsent(
     BuildContext context,
     CaregiverLink link,
@@ -542,95 +481,5 @@ class _InviteCaregiverDialogState extends State<_InviteCaregiverDialog> {
         ),
       ],
     );
-=======
-  Future<void> _showInviteDialog(BuildContext context) async {
-    final emailCtrl = TextEditingController();
-    bool alerts = true;
-    bool wellness = true;
-    bool meds = false;
-
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setState) => AlertDialog(
-          backgroundColor: AppTheme.cardDark,
-          title: const Text('Invite Caregiver'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: emailCtrl,
-                  keyboardType: TextInputType.emailAddress,
-                  decoration: const InputDecoration(
-                    labelText: 'Caregiver email',
-                    hintText: 'family@example.com',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Share crisis / SOS alerts'),
-                  value: alerts,
-                  onChanged: (v) => setState(() => alerts = v ?? true),
-                ),
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Share wellness status'),
-                  value: wellness,
-                  onChanged: (v) => setState(() => wellness = v ?? true),
-                ),
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Share medication adherence'),
-                  value: meds,
-                  onChanged: (v) => setState(() => meds = v ?? false),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-            ElevatedButton(
-              onPressed: () async {
-                final email = emailCtrl.text.trim();
-                if (email.isEmpty || !email.contains('@')) return;
-                await CaregiverService.instance.inviteCaregiver(
-                  caregiverEmail: email,
-                  consent: CaregiverConsent(
-                    shareCrisisAlerts: alerts,
-                    shareWellnessStatus: wellness,
-                    shareMedications: meds,
-                  ),
-                );
-                if (ctx.mounted) Navigator.pop(ctx);
-                await _openInviteEmail(
-                  caregiverEmail: email,
-                  patientName: AuthService().getCurrentUser()?['name']?.toString() ?? 'Your family member',
-                );
-              },
-              child: const Text('Send Invite'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> _openInviteEmail({
-    required String caregiverEmail,
-    required String patientName,
-  }) async {
-    final subject = Uri.encodeComponent('MindTwin Caregiver Invitation from $patientName');
-    final body = Uri.encodeComponent(
-      'Hi,\n\n$patientName has invited you as a trusted Caregiver on MindTwin.\n\n'
-      'To accept:\n'
-      '1. Open the MindTwin app and sign in with this email ($caregiverEmail).\n'
-      '2. Go to Privacy -> Open Caregiver Companion View.\n'
-      '3. Tap "Accept Caregiver Access".\n',
-    );
-    final uri = Uri.parse('mailto:$caregiverEmail?subject=$subject&body=$body');
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
->>>>>>> c33b9b9 (Add MindTwin prototype)
   }
 }

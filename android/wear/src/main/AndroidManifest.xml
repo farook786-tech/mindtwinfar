@@ -11,13 +11,6 @@
     <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
 
-<<<<<<< HEAD
-=======
-    <!-- Direct watch -> Firestore upload when the watch is not paired with the MindTwin phone. -->
-    <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-
->>>>>>> c33b9b9 (Add MindTwin prototype)
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <!-- Required on API 34+ for foregroundServiceType="health". -->

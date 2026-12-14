@@ -148,14 +148,10 @@ class MedicationService {
   }) async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) throw Exception('Sign in required.');
-<<<<<<< HEAD
     // The rules compare this stamp with the live users/{uid}.therapistId, so a
     // possibly stale stamp copied onto the medication document would make the
     // dose write fail. Always read the authoritative current linkage.
     final therapistId = await AuthService().loadTherapistId();
-=======
-    final therapistId = medication.therapistId ?? await AuthService().loadTherapistId();
->>>>>>> c33b9b9 (Add MindTwin prototype)
     final key = todayKey();
     await _db.collection('medication_logs').add({
       'patientId': user.uid,

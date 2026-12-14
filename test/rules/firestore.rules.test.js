@@ -29,12 +29,9 @@ const otherTherapist = () => env.authenticatedContext('t2', { role: 'therapist' 
 const pendingTherapist = () => env.authenticatedContext('tp', { role: 'therapist_pending' }).firestore();
 const noRole = () => env.authenticatedContext('p3', {}).firestore();
 const anon = () => env.unauthenticatedContext().firestore();
-<<<<<<< HEAD
 const caregiver = () => env.authenticatedContext('c1', { role: 'patient', email: 'care@example.com', email_verified: true }).firestore();
 const otherCaregiver = () => env.authenticatedContext('c2', { role: 'patient', email: 'other@example.com', email_verified: true }).firestore();
 const unverifiedCaregiver = () => env.authenticatedContext('c3', { role: 'patient', email: 'care@example.com', email_verified: false }).firestore();
-=======
->>>>>>> c33b9b9 (Add MindTwin prototype)
 
 async function seed() {
   await env.withSecurityRulesDisabled(async (ctx) => {
@@ -45,14 +42,11 @@ async function seed() {
     await w('users/tp', { role: 'therapist_pending', status: 'pending', name: 'Dr Pending' });
     await w('users/p1', { role: 'patient', therapistId: 't1', therapistName: 'Dr One', name: 'Pat' });
     await w('users/p2', { role: 'patient', therapistId: 't2', therapistName: 'Dr Two', name: 'Other' });
-<<<<<<< HEAD
     await w('caregiver_links/p1_pending_1', {
       patientId: 'p1', patientName: 'Pat', caregiverEmail: 'care@example.com', status: 'pending',
       consent: { shareCrisisAlerts: true, shareWellnessStatus: true, shareMedications: false },
       createdAt: PAST,
     });
-=======
->>>>>>> c33b9b9 (Add MindTwin prototype)
     await w('invite_codes/ABCDEFGH', { therapistId: 't1', active: true });
     await w('daily_logs/l1', { patientId: 'p1', therapistId: 't1', timestamp: PAST, riskScore: 50 });
     await w('daily_logs/l2', { patientId: 'p2', therapistId: 't2', timestamp: PAST, riskScore: 10 });
@@ -145,7 +139,6 @@ describe('users', () => {
       await assertFails(updateDoc(doc(patient(), 'users/p1'), f));
     }
   });
-<<<<<<< HEAD
   it('owner may save privacy preferences and AI consent; shape is validated', async () => {
     await assertSucceeds(updateDoc(doc(patient(), 'users/p1'), {
       settings: {
@@ -185,8 +178,6 @@ describe('users', () => {
     }));
   });
 
-=======
->>>>>>> c33b9b9 (Add MindTwin prototype)
   it('owner validation: risk score range', async () => {
     await assertFails(updateDoc(doc(patient(), 'users/p1'), { latestRiskScore: 101 }));
   });
@@ -775,7 +766,6 @@ describe('journal_entries', () => {
     await assertFails(deleteDoc(doc(therapist(), `journal_entries/${ref.id}`)));
     await assertSucceeds(deleteDoc(doc(patient(), `journal_entries/${ref.id}`)));
   });
-<<<<<<< HEAD
   it('patient may attach an AI transcript and tone without rewriting the entry', async () => {
     const ref = await assertSucceeds(addDoc(collection(patient(), 'journal_entries'), entry({ transcript: null })));
     await assertSucceeds(updateDoc(ref, {
@@ -824,20 +814,13 @@ describe('journal_entries', () => {
       emotion: 'anxious', emotionConfidence: 0, valence: -1, arousal: 1,
       toneSource: 'llm_only', toneMixed: true, toneModelVersion: 'v',
     })));
-=======
-  it('validation', async () => {
-    await assertSucceeds(addDoc(collection(patient(), 'journal_entries'), entry({ text: 'x'.repeat(10000) })));
->>>>>>> c33b9b9 (Add MindTwin prototype)
     await assertFails(addDoc(collection(patient(), 'journal_entries'), entry({ text: 'x'.repeat(10001) })));
     await assertFails(addDoc(collection(patient(), 'journal_entries'), entry({ source: 'other' })));
     await assertFails(addDoc(collection(patient(), 'journal_entries'), entry({ extra: 1 })));
     await assertFails(addDoc(collection(patient(), 'journal_entries'), entry({ therapistId: 't2' })));
     await assertFails(addDoc(collection(patient(), 'journal_entries'), entry({ createdAt: Timestamp.now() })));
-<<<<<<< HEAD
     await assertFails(addDoc(collection(patient(), 'journal_entries'), entry({ emotion: 'elated' })));
     await assertFails(addDoc(collection(patient(), 'journal_entries'), entry({ valence: 2 })));
-=======
->>>>>>> c33b9b9 (Add MindTwin prototype)
     await assertFails(addDoc(collection(therapist(), 'journal_entries'), entry({ patientId: 't1' })));
   });
   it('linked therapist reads via scoped query; others cannot', async () => {
@@ -1033,7 +1016,6 @@ describe('C-SSRS screener (clinical_assessments type cssrs) and cssrs_high crisi
   });
 });
 
-<<<<<<< HEAD
 // ----------------------------------------------------------- caregiver_links
 describe('caregiver_links', () => {
   const consent = (over = {}) => ({
@@ -1173,8 +1155,6 @@ describe('caregiver_links', () => {
   });
 });
 
-=======
->>>>>>> c33b9b9 (Add MindTwin prototype)
 describe('default deny', () => {
   it('unknown and server-only collections are closed', async () => {
     await assertFails(getDocs(query(collection(therapist(), 'anomalies'), where('therapistId', '==', 't1'))));

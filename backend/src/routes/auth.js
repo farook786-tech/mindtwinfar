@@ -231,7 +231,6 @@ router.post('/firebase-sync', async (req, res) => {
 
     const database = db.getDB();
 
-<<<<<<< HEAD
     // SECURITY: The role comes ONLY from the verified Firebase custom claim,
     // which is set server-side by the invite-code/callable flow. A
     // client-supplied `role` is ignored, so nobody can self-provision a
@@ -255,21 +254,6 @@ router.post('/firebase-sync', async (req, res) => {
         });
       }
 
-=======
-    // SECURITY: The role comes ONLY from the verified Firebase custom claim.
-    // `req.body.role` is attacker-controlled and must never influence
-    // authorization: a patient could otherwise POST role=therapist and mint
-    // themselves a therapist-level backend JWT. Missing/unknown claims are
-    // treated as unprivileged (patient); 'admin' can only be granted
-    // out-of-band via the Admin SDK.
-    const allowedRoles = new Set(['patient', 'therapist']);
-    const claimRole = typeof decoded.role === 'string' ? decoded.role : null;
-    const provisionRole = allowedRoles.has(claimRole) ? claimRole : 'patient';
-
-    let user = database.prepare('SELECT * FROM users WHERE id = ? OR email = ?').get(uid, email.toLowerCase());
-
-    if (!user) {
->>>>>>> c33b9b9 (Add MindTwin prototype)
       // Create user record for Firebase user in local DB if not present.
       // Use a random unguessable password so the deterministic
       // bcrypt(uid + '_firebase_secret') backdoor cannot be used to log in.
@@ -278,11 +262,7 @@ router.post('/firebase-sync', async (req, res) => {
         INSERT INTO users (id, email, password_hash, name, role, auth_provider)
         VALUES (?, ?, ?, ?, ?, 'firebase')
       `);
-<<<<<<< HEAD
       stmt.run(uid, email.toLowerCase(), passwordHash, name || email.split('@')[0], requestedRole);
-=======
-      stmt.run(uid, email.toLowerCase(), passwordHash, name || email.split('@')[0], provisionRole);
->>>>>>> c33b9b9 (Add MindTwin prototype)
 
       const patientStmt = database.prepare('INSERT INTO patients (id, user_id) VALUES (?, ?)');
       patientStmt.run(uuidv4(), uid);
@@ -290,7 +270,6 @@ router.post('/firebase-sync', async (req, res) => {
       const privacyStmt = database.prepare('INSERT INTO privacy_settings (id, user_id) VALUES (?, ?)');
       privacyStmt.run(uuidv4(), uid);
 
-<<<<<<< HEAD
       user = { id: uid, email: email.toLowerCase(), role: requestedRole, name: name || email.split('@')[0] };
     }
 
@@ -298,14 +277,6 @@ router.post('/firebase-sync', async (req, res) => {
     if (!allowedRoles.has(user.role)) {
       return res.status(403).json({ error: 'Account role cannot be provisioned through sync' });
     }
-=======
-      user = { id: uid, email: email.toLowerCase(), role: provisionRole, name: name || email.split('@')[0] };
-    }
-
-    // Never change an existing account's role through sync: it is already
-    // server-assigned (patient/therapist/admin/therapist_pending) and is not
-    // influenced by req.body.role. Return it exactly as stored.
->>>>>>> c33b9b9 (Add MindTwin prototype)
 
     const token = generateToken(user.id, user.role);
 

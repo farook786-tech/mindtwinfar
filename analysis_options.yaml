@@ -7,16 +7,6 @@
 
 # The following line activates a set of recommended lints for Flutter apps,
 # packages, and plugins designed to encourage good coding practices.
-<<<<<<< HEAD
-=======
-analyzer:
-  exclude:
-    - build/**
-    - android/**
-    - ios/**
-    - web/**
-    - windows/**
->>>>>>> c33b9b9 (Add MindTwin prototype)
 include: package:flutter_lints/flutter.yaml
 
 linter:

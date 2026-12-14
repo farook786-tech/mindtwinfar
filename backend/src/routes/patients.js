@@ -25,37 +25,20 @@ router.get('/', authMiddleware, requireRole(['therapist']), (req, res) => {
 });
 
 // Get patient by ID
-<<<<<<< HEAD
 router.get('/:patientId', authMiddleware, requirePatientAccess, (req, res) => {
-=======
-router.get('/:patientId', authMiddleware, (req, res) => {
->>>>>>> c33b9b9 (Add MindTwin prototype)
   try {
     const database = db.getDB();
     const patient = database.prepare(`
       SELECT p.*, u.name, u.email 
       FROM patients p
       JOIN users u ON p.user_id = u.id
-<<<<<<< HEAD
       WHERE p.id = ? OR p.user_id = ?
     `).get(req.params.patientId, req.params.patientId);
-=======
-      WHERE p.id = ?
-    `).get(req.params.patientId);
->>>>>>> c33b9b9 (Add MindTwin prototype)
 
     if (!patient) {
       return res.status(404).json({ error: 'Patient not found' });
     }
 
-<<<<<<< HEAD
-=======
-    // Check authorization
-    if (patient.user_id !== req.userId && patient.therapist_id !== req.userId) {
-      return res.status(403).json({ error: 'Access denied' });
-    }
-
->>>>>>> c33b9b9 (Add MindTwin prototype)
     res.json({ patient });
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -63,26 +46,32 @@ router.get('/:patientId', authMiddleware, (req, res) => {
 });
 
 // Update patient
-<<<<<<< HEAD
 router.put('/:patientId', authMiddleware, requirePatientAccess, (req, res) => {
   try {
     const database = db.getDB();
     const patient = database.prepare('SELECT * FROM patients WHERE id = ? OR user_id = ?')
       .get(req.params.patientId, req.params.patientId);
-=======
-router.put('/:patientId', authMiddleware, (req, res) => {
-  try {
-    const database = db.getDB();
-    const patient = database.prepare('SELECT * FROM patients WHERE id = ?')
-      .get(req.params.patientId);
->>>>>>> c33b9b9 (Add MindTwin prototype)
 
     if (!patient) {
       return res.status(404).json({ error: 'Patient not found' });
     }
 
-<<<<<<< HEAD
-    const { risk_score, wellbeing_score, current_risk_score, therapist_id } = req.body;
+    if (
+      patient.user_id !== req.userId
+      && patient.therapist_id !== req.userId
+      && req.userRole !== 'admin'
+    ) {
+      return res.status(403).json({ error: 'Access denied' });
+    }
+
+    const body = req.body || {};
+    const isPrivileged = req.userRole === 'therapist' || req.userRole === 'admin';
+    const protectedFields = ['therapist_id', 'risk_score', 'wellbeing_score', 'current_risk_score'];
+    if (!isPrivileged && protectedFields.some((field) => body[field] !== undefined)) {
+      return res.status(403).json({ error: 'Patients cannot modify clinical scores or therapist assignment' });
+    }
+
+    const { risk_score, wellbeing_score, current_risk_score, therapist_id } = body;
 
     // Clinical scores must be finite numbers in range. Reassigning a patient to
     // another therapist is an administrative action, never a patient- or
@@ -98,25 +87,6 @@ router.put('/:patientId', authMiddleware, (req, res) => {
       return res.status(403).json({ error: 'Only an administrator can reassign a therapist' });
     }
 
-=======
-    // Only patient or their therapist can update
-    if (patient.user_id !== req.userId && patient.therapist_id !== req.userId) {
-      return res.status(403).json({ error: 'Access denied' });
-    }
-
-    // SECURITY: Patients must not be able to rewrite their own clinical
-    // scores or reassign themselves to another therapist. Only therapists
-    // (and admins) may set these fields.
-    const isPrivileged = req.userRole === 'therapist' || req.userRole === 'admin';
-    const protectedFields = ['therapist_id', 'risk_score', 'wellbeing_score', 'current_risk_score'];
-    const body = req.body || {};
-    if (!isPrivileged && protectedFields.some((field) => body[field] !== undefined)) {
-      return res.status(403).json({ error: 'Patients cannot modify clinical scores or therapist assignment' });
-    }
-
-    const { risk_score, wellbeing_score, current_risk_score, therapist_id } = isPrivileged ? body : {};
-
->>>>>>> c33b9b9 (Add MindTwin prototype)
     const stmt = database.prepare(`
       UPDATE patients 
       SET risk_score = COALESCE(?, risk_score),

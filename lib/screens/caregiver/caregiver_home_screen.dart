@@ -34,7 +34,6 @@ class CaregiverHomeScreen extends StatelessWidget {
                 style: TextStyle(color: AppColors.ink70),
               ),
             )
-<<<<<<< HEAD
           : Column(
               children: [
                 const _VerifyEmailBanner(),
@@ -88,76 +87,11 @@ class CaregiverHomeScreen extends StatelessWidget {
                   ),
                 ),
               ],
-=======
-          : StreamBuilder<List<CaregiverLink>>(
-              stream: CaregiverService.instance.streamLinksForCaregiverEmail(email),
-              builder: (context, snap) {
-                if (snap.hasError) {
-                  return Center(child: Text('Error: ${snap.error}', style: TextStyle(color: AppTheme.riskRed)));
-                }
-                if (!snap.hasData) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                final links = snap.data!;
-                if (links.isEmpty) {
-                  return Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Text(
-                        'No caregiver invites found for $email.\n\n'
-                        'Ask the patient to invite you under Privacy & Consent -> Family / Caregiver Access.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: AppColors.ink70),
-                      ),
-                    ),
-                  );
-                }
-
-                // Prefer the deterministic active doc (<patientId>_<uid>) if present.
-                final activeLinks = links.where((l) => l.status == 'active' && l.caregiverUid == user?.uid).toList();
-                final pendingLinks = links.where((l) => l.status == 'pending').toList();
-
-                return ListView(
-                  padding: const EdgeInsets.all(16),
-                  children: [
-                    ...pendingLinks.map((p) => AppCard(
-                          margin: const EdgeInsets.only(bottom: 12),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Invitation from ${p.patientName}',
-                                style: TextStyle(color: AppColors.ink, fontWeight: FontWeight.bold, fontSize: 16),
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                'Accept to view consented safety alerts and wellness status.',
-                                style: TextStyle(color: AppColors.ink70, fontSize: 13),
-                              ),
-                              const SizedBox(height: 12),
-                              SizedBox(
-                                width: double.infinity,
-                                child: ElevatedButton.icon(
-                                  style: ElevatedButton.styleFrom(backgroundColor: AppTheme.safeGreen),
-                                  onPressed: () => CaregiverService.instance.acceptPendingInvite(p),
-                                  icon: const Icon(Icons.check_circle_outline),
-                                  label: const Text('Accept Caregiver Access'),
-                                ),
-                              ),
-                            ],
-                          ),
-                        )),
-                    ...activeLinks.map((link) => _CaregiverPatientCard(link: link)),
-                  ],
-                );
-              },
->>>>>>> c33b9b9 (Add MindTwin prototype)
             ),
     );
   }
 }
 
-<<<<<<< HEAD
 /// Prompts email/password caregivers to prove ownership of the invited inbox.
 /// Google/Apple sign-ins arrive already verified and never see this.
 class _VerifyEmailBanner extends StatefulWidget {
@@ -357,8 +291,6 @@ class _PendingInviteCardState extends State<_PendingInviteCard> {
   }
 }
 
-=======
->>>>>>> c33b9b9 (Add MindTwin prototype)
 class _CaregiverPatientCard extends StatelessWidget {
   final CaregiverLink link;
   const _CaregiverPatientCard({required this.link});
@@ -377,15 +309,10 @@ class _CaregiverPatientCard extends StatelessWidget {
               Row(
                 children: [
                   CircleAvatar(
-<<<<<<< HEAD
                     backgroundColor:
                         AppTheme.primaryIndigo.withValues(alpha: 0.25),
                     child: Icon(Icons.favorite_rounded,
                         color: AppTheme.accentCyan),
-=======
-                    backgroundColor: AppTheme.primaryIndigo.withValues(alpha: 0.25),
-                    child: Icon(Icons.favorite_rounded, color: AppTheme.accentCyan),
->>>>>>> c33b9b9 (Add MindTwin prototype)
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -393,7 +320,6 @@ class _CaregiverPatientCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(link.patientName,
-<<<<<<< HEAD
                             style: TextStyle(
                                 color: AppColors.ink,
                                 fontWeight: FontWeight.bold,
@@ -401,11 +327,6 @@ class _CaregiverPatientCard extends StatelessWidget {
                         Text('Consent-gated companion view',
                             style: TextStyle(
                                 color: AppColors.ink60, fontSize: 12)),
-=======
-                            style: TextStyle(color: AppColors.ink, fontWeight: FontWeight.bold, fontSize: 17)),
-                        Text('Consent-gated companion view',
-                            style: TextStyle(color: AppColors.ink60, fontSize: 12)),
->>>>>>> c33b9b9 (Add MindTwin prototype)
                       ],
                     ),
                   ),
@@ -424,12 +345,8 @@ class _CaregiverPatientCard extends StatelessWidget {
                   const SizedBox(width: 10),
                   Expanded(
                     child: ElevatedButton.icon(
-<<<<<<< HEAD
                       style: ElevatedButton.styleFrom(
                           backgroundColor: AppTheme.riskRed),
-=======
-                      style: ElevatedButton.styleFrom(backgroundColor: AppTheme.riskRed),
->>>>>>> c33b9b9 (Add MindTwin prototype)
                       onPressed: () => EmergencyContacts.call('112'),
                       icon: const Icon(Icons.local_hospital, size: 18),
                       label: const Text('Emergency 112'),
@@ -446,21 +363,13 @@ class _CaregiverPatientCard extends StatelessWidget {
             builder: (context, snap) {
               final d = snap.data?.data() ?? const <String, dynamic>{};
               final risk = (d['riskLevel'] ?? 'stable').toString();
-<<<<<<< HEAD
               final hr = (d['latestVitals'] as Map?)?['heartRate']?['value'];
-=======
-              final settings = d['settings'];
-              // Same consent flag the therapist views use.
-              final hrConsent = !(settings is Map && settings['liveHeartRateConsent'] == false);
-              final hr = hrConsent ? (d['latestVitals'] as Map?)?['heartRate']?['value'] : null;
->>>>>>> c33b9b9 (Add MindTwin prototype)
               return AppCard(
                 margin: const EdgeInsets.only(bottom: 12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('Wellness Summary',
-<<<<<<< HEAD
                         style: TextStyle(
                             color: AppColors.ink,
                             fontWeight: FontWeight.bold,
@@ -471,12 +380,6 @@ class _CaregiverPatientCard extends StatelessWidget {
                     if (hr != null)
                       Text('Latest heart rate: $hr bpm',
                           style: TextStyle(color: AppColors.ink70)),
-=======
-                        style: TextStyle(color: AppColors.ink, fontWeight: FontWeight.bold, fontSize: 15)),
-                    const SizedBox(height: 8),
-                    Text('Current status: ${risk.toUpperCase()}', style: TextStyle(color: AppColors.ink70)),
-                    if (hr != null) Text('Latest heart rate: $hr bpm', style: TextStyle(color: AppColors.ink70)),
->>>>>>> c33b9b9 (Add MindTwin prototype)
                   ],
                 ),
               );
@@ -498,7 +401,6 @@ class _CaregiverPatientCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('Recent Safety Alerts',
-<<<<<<< HEAD
                         style: TextStyle(
                             color: AppColors.ink,
                             fontWeight: FontWeight.bold,
@@ -507,12 +409,6 @@ class _CaregiverPatientCard extends StatelessWidget {
                     if (docs.isEmpty)
                       Text('No safety alerts.',
                           style: TextStyle(color: AppColors.ink70))
-=======
-                        style: TextStyle(color: AppColors.ink, fontWeight: FontWeight.bold, fontSize: 15)),
-                    const SizedBox(height: 8),
-                    if (docs.isEmpty)
-                      Text('No safety alerts.', style: TextStyle(color: AppColors.ink70))
->>>>>>> c33b9b9 (Add MindTwin prototype)
                     else
                       ...docs.map((doc) {
                         final data = doc.data();
@@ -523,7 +419,6 @@ class _CaregiverPatientCard extends StatelessWidget {
                             Icons.warning_amber_rounded,
                             color: ack ? AppTheme.safeGreen : AppTheme.riskRed,
                           ),
-<<<<<<< HEAD
                           title: Text(
                               (data['title'] ?? 'Safety Alert').toString(),
                               style: TextStyle(
@@ -534,13 +429,6 @@ class _CaregiverPatientCard extends StatelessWidget {
                                 : 'Active — awaiting clinician response',
                             style:
                                 TextStyle(color: AppColors.ink60, fontSize: 12),
-=======
-                          title: Text((data['title'] ?? 'Safety Alert').toString(),
-                              style: TextStyle(color: AppColors.ink, fontSize: 14)),
-                          subtitle: Text(
-                            ack ? 'Acknowledged by clinician' : 'Active — awaiting clinician response',
-                            style: TextStyle(color: AppColors.ink60, fontSize: 12),
->>>>>>> c33b9b9 (Add MindTwin prototype)
                           ),
                         );
                       }),
@@ -551,12 +439,8 @@ class _CaregiverPatientCard extends StatelessWidget {
           ),
         if (link.consent.shareMedications)
           StreamBuilder<List<MedicationLogItem>>(
-<<<<<<< HEAD
             stream: MedicationService.instance
                 .streamRecentLogs(link.patientId, limit: 10),
-=======
-            stream: MedicationService.instance.streamRecentLogs(link.patientId, limit: 10),
->>>>>>> c33b9b9 (Add MindTwin prototype)
             builder: (context, snap) {
               final today = MedicationService.todayKey();
               final takenToday = (snap.data ?? const [])
@@ -568,14 +452,10 @@ class _CaregiverPatientCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text("Today's Medications",
-<<<<<<< HEAD
                         style: TextStyle(
                             color: AppColors.ink,
                             fontWeight: FontWeight.bold,
                             fontSize: 15)),
-=======
-                        style: TextStyle(color: AppColors.ink, fontWeight: FontWeight.bold, fontSize: 15)),
->>>>>>> c33b9b9 (Add MindTwin prototype)
                     const SizedBox(height: 6),
                     Text(
                       takenToday.isEmpty
