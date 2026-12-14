@@ -6,6 +6,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/twin_chart.dart';
 import '../../services/auth_service.dart';
+import '../../services/vitals_repository.dart';
 import '../../services/wearable_sync_service.dart';
 import '../../widgets/patient_vitals_panel.dart';
 import '../../widgets/twin_drift_card.dart';
@@ -21,13 +22,32 @@ class MyTwinScreen extends StatefulWidget {
 class _MyTwinScreenState extends State<MyTwinScreen> {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final AuthService _authService = AuthService();
+  final VitalsRepository _vitalsRepo = VitalsRepository();
   int? _selectedChartIndex;
   int _refreshVersion = 0;
+  Stream<VitalReading?>? _latestHeartRateStream;
+  String? _latestHeartRatePatientId;
 
   @override
   void initState() {
     super.initState();
     _refreshVersion = 1;
+  }
+
+  Stream<VitalReading?> _heartRateStream(String patientId) {
+    if (_latestHeartRatePatientId != patientId || _latestHeartRateStream == null) {
+      _latestHeartRatePatientId = patientId;
+      _latestHeartRateStream = _vitalsRepo.watchLatestHeartRate(patientId);
+    }
+    return _latestHeartRateStream!;
+  }
+
+  String _ageLabel(DateTime measuredAt) {
+    final diff = DateTime.now().difference(measuredAt.toLocal());
+    if (diff.inSeconds < 60) return 'just now';
+    if (diff.inMinutes < 60) return '${diff.inMinutes} min ago';
+    if (diff.inHours < 24) return '${diff.inHours} h ago';
+    return '${diff.inDays} d ago';
   }
 
   String? get _patientId => _authService.currentUserId;
@@ -586,80 +606,96 @@ class _MyTwinScreenState extends State<MyTwinScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Real watch connection state (Wear OS Data Layer capability), never assumed.
-        ValueListenableBuilder<WatchStatus?>(
-          valueListenable: syncService.watchStatus,
-          builder: (context, status, _) {
-            final connected = status?.connected == true;
-            final label = status == null
-                ? 'Watch status unknown'
-                : connected
-                    ? 'Watch connected${status.nodeNames.isNotEmpty ? ' · ${status.nodeNames.first}' : ''}'
-                    : status.pairedNodeConnected
-                        ? 'Watch reachable, MindTwin watch app not installed'
-                        : 'Watch not connected';
-            final color = connected ? AppTheme.safeGreen : AppTheme.warningAmber;
-            // "Link your watch" guidance: the watch component is part of this app.
-            final String? hint;
-            final Widget? action;
-            if (status == null) {
-              hint = null;
-              action = null;
-            } else if (connected) {
-              hint = 'Heart rate is shared with your therapist automatically. '
-                  'If no readings appear, open MindTwin on the watch and allow heart-rate access.';
-              action = TextButton.icon(
-                onPressed: () => _runWatchAction(syncService.openOnWatch,
-                    'MindTwin opened on your watch. Allow heart-rate access there ("Allow all the time").'),
-                icon: const Icon(Icons.open_in_new, size: 16),
-                label: const Text('Open on watch'),
-              );
-            } else if (status.pairedNodeConnected) {
-              hint = 'Your watch is paired. Install MindTwin on it to share heart rate with your therapist.';
-              action = TextButton.icon(
-                onPressed: () => _runWatchAction(syncService.installOnWatch,
-                    'Check your watch: tap Install, then open MindTwin and allow heart-rate access.'),
-                icon: const Icon(Icons.install_mobile, size: 16),
-                label: const Text('Install on watch'),
-              );
-            } else {
-              hint = 'Pair your Wear OS / Galaxy Watch with your phone (Galaxy Wearable app), keep it '
-                  'nearby, then tap refresh. Any watch that syncs to Health Connect (e.g. via '
-                  'Samsung Health or Fitbit) also works: allow Health Connect below.';
-              action = null;
-            }
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+        // Real watch/bridge connection state. This is best-effort: the direct watch->Firestore
+        // Wi-Fi lane can deliver readings even when this phone is not paired to the watch.
+        StreamBuilder<VitalReading?>(
+          stream: _heartRateStream(patientId),
+          builder: (context, hrSnap) {
+            final latest = hrSnap.data;
+            final age = latest == null ? null : DateTime.now().difference(latest.measuredAt.toLocal());
+            final cloudLive = age != null && age <= const Duration(minutes: 15);
+            return ValueListenableBuilder<WatchStatus?>(
+              valueListenable: syncService.watchStatus,
+              builder: (context, status, _) {
+                final connected = status?.connected == true;
+                final label = cloudLive
+                    ? 'Live via cloud ? ${_ageLabel(latest!.measuredAt)}'
+                    : status == null
+                        ? 'Watch status unknown'
+                        : connected
+                            ? 'Watch connected${status.nodeNames.isNotEmpty ? ' · ${status.nodeNames.first}' : ''}'
+                            : status.pairedNodeConnected
+                                ? 'Watch reachable, MindTwin watch app not installed'
+                                : 'Watch not connected';
+                final color = (cloudLive || connected) ? AppTheme.safeGreen : AppTheme.warningAmber;
+                final String? hint;
+                final Widget? action;
+                if (cloudLive) {
+                  hint = 'A recent reading arrived (${latest!.value.round()} BPM). '
+                      'Your therapist can see this. Keep the watch on Wi-Fi for live updates.';
+                  action = null;
+                } else if (status == null) {
+                  hint = null;
+                  action = null;
+                } else if (connected) {
+                  hint = 'Heart rate is shared with your therapist automatically. '
+                      'If no readings appear, open MindTwin on the watch and allow heart-rate access.';
+                  action = TextButton.icon(
+                    onPressed: () => _runWatchAction(syncService.openOnWatch,
+                        'MindTwin opened on your watch. Allow heart-rate access there ("Allow all the time").'),
+                    icon: const Icon(Icons.open_in_new, size: 16),
+                    label: const Text('Open on watch'),
+                  );
+                } else if (status.pairedNodeConnected) {
+                  hint = 'Your watch is paired. Install MindTwin on it to share heart rate with your therapist.';
+                  action = TextButton.icon(
+                    onPressed: () => _runWatchAction(syncService.installOnWatch,
+                        'Check your watch: tap Install, then open MindTwin and allow heart-rate access.'),
+                    icon: const Icon(Icons.install_mobile, size: 16),
+                    label: const Text('Install on watch'),
+                  );
+                } else {
+                  hint = 'If this watch is paired to another phone, keep it on Wi-Fi and the MindTwin watch app open. '
+                      'Otherwise pair it with this phone (Galaxy Wearable app) and tap refresh. '
+                      'A watch that syncs to Health Connect also works: allow Health Connect below.';
+                  action = null;
+                }
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(connected ? Icons.watch_rounded : Icons.watch_off_outlined, color: color, size: 18),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(label, style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w600)),
+                      Row(
+                        children: [
+                          Icon((cloudLive || connected) ? Icons.watch_rounded : Icons.watch_off_outlined,
+                              color: color, size: 18),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(label,
+                                style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w600)),
+                          ),
+                          IconButton(
+                            tooltip: 'Check again',
+                            visualDensity: VisualDensity.compact,
+                            icon: Icon(Icons.refresh, size: 18, color: AppColors.ink54),
+                            onPressed: () {
+                              syncService.refreshWatchStatus();
+                              syncService.syncNow();
+                            },
+                          ),
+                        ],
                       ),
-                      IconButton(
-                        tooltip: 'Check again',
-                        visualDensity: VisualDensity.compact,
-                        icon: Icon(Icons.refresh, size: 18, color: AppColors.ink54),
-                        onPressed: () {
-                          syncService.refreshWatchStatus();
-                          syncService.syncNow();
-                        },
-                      ),
+                      if (hint != null)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 26),
+                          child: Text(hint, style: TextStyle(color: AppColors.ink60, fontSize: 11, height: 1.35)),
+                        ),
+                      if (action != null)
+                        Padding(padding: const EdgeInsets.only(left: 18), child: action),
                     ],
                   ),
-                  if (hint != null)
-                    Padding(
-                      padding: const EdgeInsets.only(left: 26),
-                      child: Text(hint, style: TextStyle(color: AppColors.ink60, fontSize: 11, height: 1.35)),
-                    ),
-                  if (action != null)
-                    Padding(padding: const EdgeInsets.only(left: 18), child: action),
-                ],
-              ),
+                );
+              },
             );
           },
         ),

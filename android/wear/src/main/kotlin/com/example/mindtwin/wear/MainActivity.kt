@@ -72,6 +72,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // One-time provisioning: adb can pass uid/refresh/therapist to enable direct cloud uploads.
+        LiveCloud.applySetupIntent(this, intent)
         setContent { WearAppScreen() }
         checkPermissionsAndStart()
     }
@@ -96,20 +98,31 @@ class MainActivity : ComponentActivity() {
         if (!Monitoring.granted(this, bg)) backgroundLauncher.launch(bg)
     }
 
+    private fun cloudSuffix(): String {
+        val cloudAt = LiveCloud.lastWrittenAt
+        return if (cloudAt != null) {
+            "\nCloud: synced " + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(cloudAt))
+        } else if (LiveCloud.isConfigured(this)) {
+            "\nCloud: configured (waiting for Wi-Fi/sync)"
+        } else {
+            ""
+        }
+    }
+
     private fun refreshStatus() {
         needsPermission = !Monitoring.hasSensorPermission(this)
         statusText = when {
             needsPermission -> "Heart-rate permission needed"
             !Monitoring.hasBackgroundPermission(this) ->
-                "Monitoring while open.\nAllow \"all the time\" for continuous monitoring."
+                "Monitoring while open.\nAllow \"all the time\" for continuous monitoring." + cloudSuffix()
             else -> {
                 val at = PhoneSync.lastSentAt
                 val bpm = PhoneSync.lastSentBpm
                 if (at != null && bpm != null) {
                     "Monitoring\nLast: ${bpm.toInt()} BPM at " +
-                        DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(at))
+                        DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(at)) + cloudSuffix()
                 } else {
-                    "Monitoring heart rate"
+                    "Monitoring heart rate" + cloudSuffix()
                 }
             }
         }

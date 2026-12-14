@@ -22,19 +22,19 @@ Last updated: 2026-12-14
 
 The watch is bonded to the user's Nothing Phone (4a), not the Moto G37 test phone.
 Do not reset or re-pair it. The direct watch-to-Firestore Wi-Fi lane is implemented
-and verified, so the Data Layer pairing is not a blocker for the live feed.
+in the repo and was verified in a live session, so Data Layer pairing is not required
+for the live feed.
 
-- Watch writes one authorized `source: wear_os` heart-rate document per minute.
-- Patient and therapist apps have both shown the live reading; therapist roster and
-  patient-detail vitals panel were verified.
-- Patient consent OFF was tested across the therapist panel, roster, and clinical
-  status card; the flag was then restored to ON.
-- Both current debug APKs were rebuilt and installed on the Moto G37. Latest therapist
-  dashboard screenshot showed no Flutter overflow stripe, though some narrow-screen
-  labels remain ellipsized and the layout is still tablet-oriented.
-
-Remaining work is optional narrow-screen UI polish and any further regression test;
-the heart-rate bridge itself is working.
+- Watch app can upload `source: wear_os` heart-rate documents directly to Firestore
+  (Wi-Fi) when provisioned with patient uid/refresh token/therapistId via adb.
+- Phone Data Layer lane remains in code as a fallback path (same 1/min dedupe).
+- Patient My Twin screen shows `Live via cloud` when a recent heart-rate reading exists.
+- Patient Privacy & Ethics includes a `Share Live Heart Rate` consent toggle
+  (`users/{uid}.settings.liveHeartRateConsent`, default ON).
+- Therapist/caregiver heart-rate displays respect consent (vitals panel, roster,
+  clinical status card, caregiver view).
+- Builds must be re-verified on this machine after restoring these source changes
+  (see commands below). Do not claim device verification unless it was run now.
 
 ## Build commands (verified working)
 
@@ -123,12 +123,10 @@ adb shell am start -n com.mindtwin.patient/com.example.mindtwin.wear.MainActivit
   - `patients_tab.dart` roster line becomes "Heart-rate sharing turned off by patient".
   - `clinical_status_card.dart` drops the heart-rate early-warning entry.
   - `caregiver_home_screen.dart` hides "Latest heart rate".
-- `settings` is already in `ownerWritableUserFields()`, so no rules change is needed.
-- The false "end-to-end encryption", "local-first storage", "HIPAA & GDPR compliant"
-  and "regular security audits" lines were removed from the privacy card.
+- `settings` is already writable by the patient owner in Firestore rules (`ownerWritableUserFields`), so no rules change is needed.
+- The privacy card was corrected to remove unsupported claims (end-to-end encryption, local-first storage, HIPAA/GDPR compliance, security audits).
 
-Trade-offs: the watch needs Wi-Fi. When it reconnects to its own phone over
-Bluetooth, Wear OS may turn Wi-Fi off and the feed pauses until it is back online.
+Trade-offs: the watch needs Wi-Fi for the direct cloud lane. When it reconnects to its own phone over Bluetooth, Wear OS may turn Wi-Fi off and the feed can pause until Wi-Fi is back.
 
 ## Known environment notes
 

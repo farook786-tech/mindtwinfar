@@ -234,4 +234,16 @@ class VitalsRepository {
         .snapshots()
         .map((s) => s.docs.map((d) => VitalReading.fromDoc(d.data())).toList());
   }
+
+  /// Latest heart-rate reading (any source). Reuses the same index as [watchSince].
+  Stream<VitalReading?> watchLatestHeartRate(String patientId) {
+    return watchSince(patientId, DateTime.now().subtract(const Duration(days: 7)), limit: 12).map(
+      (list) {
+        for (final r in list) {
+          if (r.type == VitalType.heartRate && r.value.isFinite) return r;
+        }
+        return null;
+      },
+    );
+  }
 }

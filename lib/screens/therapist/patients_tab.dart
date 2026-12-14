@@ -397,12 +397,16 @@ class _PatientCard extends StatelessWidget {
                     // Live smartwatch heart rate (users.latestVitals, kept current by the
                     // onVitalCreated Cloud Function), coloured against this patient's thresholds.
                     Text(
-                      patient.heartRate == null
-                          ? '❤ No watch data yet'
-                          : '❤ ${patient.heartRate!.round()} bpm · ${patient.heartRateRelative}'
-                              '${patient.heartRateStale ? ' (watch not syncing)' : ''}',
+                      patient.heartRateConsentOff
+                          ? 'Heart-rate sharing turned off by patient'
+                          : patient.heartRate == null
+                              ? 'No watch data yet'
+                              : '${patient.heartRate!.round()} bpm ? ${patient.heartRateRelative}'
+                                  '${patient.heartRateStale ? ' (watch not syncing)' : ''}',
                       style: TextStyle(
-                        color: patient.heartRate == null || patient.heartRateStale
+                        color: patient.heartRateConsentOff ||
+                                patient.heartRate == null ||
+                                patient.heartRateStale
                             ? AppColors.ink.withValues(alpha: 0.5)
                             : patient.heartRateOutOfRange
                                 ? AppTheme.riskRed
@@ -547,6 +551,8 @@ class _PatientUI {
   final String heartRateRelative;
   final bool heartRateStale;
   final bool heartRateOutOfRange;
+  /// True when the patient turned off live heart-rate sharing.
+  final bool heartRateConsentOff;
   final ClinicalLevel clinicalLevel;
   final bool hasInstrumentData;
 
@@ -562,6 +568,7 @@ class _PatientUI {
     this.heartRateRelative = '',
     this.heartRateStale = false,
     this.heartRateOutOfRange = false,
+    this.heartRateConsentOff = false,
     this.clinicalLevel = ClinicalLevel.none,
     this.hasInstrumentData = false,
   });
@@ -593,8 +600,11 @@ List<_PatientUI> _dedupeAndSortPatients(
 
     final vitals = data['latestVitals'];
     final hr = vitals is Map ? vitals['heartRate'] : null;
-    final hrValue = hr is Map ? _toDouble(hr['value']) : null;
-    final hrAt = hr is Map ? _readDate(hr['measuredAt']) : null;
+    final settings = data['settings'];
+    // Patient consent: settings.liveHeartRateConsent == false hides heart rate from therapists.
+    final hrConsent = !(settings is Map && settings['liveHeartRateConsent'] == false);
+    final hrValue = hrConsent && hr is Map ? _toDouble(hr['value']) : null;
+    final hrAt = hrValue == null || hr is! Map ? null : _readDate(hr['measuredAt']);
     final thresholds = data['vitalThresholds'];
     final hrHigh = (thresholds is Map ? _toDouble(thresholds['heartRateHigh']) : null) ?? _defaultHrHigh;
     final hrLow = (thresholds is Map ? _toDouble(thresholds['heartRateLow']) : null) ?? _defaultHrLow;
@@ -630,6 +640,7 @@ List<_PatientUI> _dedupeAndSortPatients(
       heartRateRelative: hrAt == null ? '' : _relativeTime(hrAt),
       heartRateStale: hrValue != null && hrStale,
       heartRateOutOfRange: hrValue != null && !hrStale && (hrValue > hrHigh || hrValue < hrLow),
+      heartRateConsentOff: !hrConsent,
       clinicalLevel: level,
       hasInstrumentData: hasInstrumentData,
     );

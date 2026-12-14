@@ -363,7 +363,10 @@ class _CaregiverPatientCard extends StatelessWidget {
             builder: (context, snap) {
               final d = snap.data?.data() ?? const <String, dynamic>{};
               final risk = (d['riskLevel'] ?? 'stable').toString();
-              final hr = (d['latestVitals'] as Map?)?['heartRate']?['value'];
+              final settings = d['settings'];
+              // Same consent flag the therapist views use.
+              final hrConsent = !(settings is Map && settings['liveHeartRateConsent'] == false);
+              final hr = hrConsent ? (d['latestVitals'] as Map?)?['heartRate']?['value'] : null;
               return AppCard(
                 margin: const EdgeInsets.only(bottom: 12),
                 child: Column(

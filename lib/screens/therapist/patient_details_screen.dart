@@ -257,7 +257,10 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
             ),
             const SizedBox(height: 16),
             // Live wearable vitals (owned by the vitals engineer).
-            PatientVitalsPanel(patientId: widget.patient.id),
+            PatientVitalsPanel(
+              patientId: widget.patient.id,
+              respectHeartRateConsent: true,
+            ),
             const SizedBox(height: 16),
             _buildThresholdsCard(),
             const SizedBox(height: 16),

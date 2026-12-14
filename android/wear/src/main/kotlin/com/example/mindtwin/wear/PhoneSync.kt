@@ -68,6 +68,10 @@ object PhoneSync {
             }
         }
 
+        // Direct cloud lane (works when watch has Wi-Fi and was provisioned with patient creds).
+        // Kept alongside the Data Layer lane so either path can deliver readings.
+        LiveCloud.push(context, bpm, measuredAt)
+
         val request = PutDataMapRequest.create("$PATH_PREFIX/$measuredAt").apply {
             dataMap.putDouble("bpm", bpm)
             dataMap.putLong("measuredAt", measuredAt)
