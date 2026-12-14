@@ -64,6 +64,7 @@ class EngagementReminderService {
       );
 
       if (shouldSendReminder) {
+<<<<<<< HEAD
         // Resolve the patient's current device tokens inside
         // NotificationService; never send to a placeholder token. Device
         // tokens are stored under the account's user id, not the internal
@@ -72,16 +73,33 @@ class EngagementReminderService {
         const result = await this.notificationService.sendEngagementReminder(
           ownerId,
           null,
+=======
+        // Get patient device token
+        const patient = this.db.prepare(`
+          SELECT id FROM patients WHERE id = ?
+        `).get(patientId);
+
+        // Would retrieve device token from database in production
+        // For now, log the reminder
+        await this.notificationService.sendEngagementReminder(
+          patientId,
+          'device-token-placeholder',
+>>>>>>> c33b9b9 (Add MindTwin prototype)
           dropoutRisk,
           daysSinceCheckIn,
         );
 
+<<<<<<< HEAD
         // Only record delivery when a device actually accepted the message,
         // otherwise the next evaluation must retry instead of waiting out the
         // anti-spam window for a reminder nobody received.
         if (result && result.delivered) {
           this._logReminder(patientId, dropoutRisk, daysSinceCheckIn);
         }
+=======
+        // Log reminder in database
+        this._logReminder(patientId, dropoutRisk, daysSinceCheckIn);
+>>>>>>> c33b9b9 (Add MindTwin prototype)
       }
     } catch (error) {
       console.error(`Error processing reminder for patient ${patientId}:`, error);
@@ -89,6 +107,7 @@ class EngagementReminderService {
   }
 
   /**
+<<<<<<< HEAD
    * The account id that owns a patient's device tokens, falling back to the
    * internal patient id when the row or user linkage is unavailable.
    */
@@ -102,6 +121,8 @@ class EngagementReminderService {
   }
 
   /**
+=======
+>>>>>>> c33b9b9 (Add MindTwin prototype)
    * Smart logic to determine if reminder should be sent
    * Based on dropout risk and engagement patterns
    */
@@ -222,14 +243,21 @@ class EngagementReminderService {
         return { success: false, error: 'No engagement data found' };
       }
 
+<<<<<<< HEAD
       const ownerId = this._deviceOwnerId(patientId);
       const result = await this.notificationService.sendEngagementReminder(
         ownerId,
         null,
+=======
+      await this.notificationService.sendEngagementReminder(
+        patientId,
+        'device-token-placeholder',
+>>>>>>> c33b9b9 (Add MindTwin prototype)
         engagement.risk_of_dropout,
         engagement.days_since_check_in,
       );
 
+<<<<<<< HEAD
       if (!result || !result.delivered) {
         return {
           success: false,
@@ -238,6 +266,8 @@ class EngagementReminderService {
         };
       }
 
+=======
+>>>>>>> c33b9b9 (Add MindTwin prototype)
       // Log manual reminder
       this._logReminder(
         patientId,

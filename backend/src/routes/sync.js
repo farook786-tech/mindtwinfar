@@ -7,8 +7,13 @@ const router = express.Router();
 const db = DatabaseService.getInstance();
 
 // Returns true when the authenticated caller may write a check-in/appointment
+<<<<<<< HEAD
 // for the given patient external id (their own Firebase UID for patients).
 // Therapists are limited to patients currently assigned to them.
+=======
+// for the given patient external id (delegates to canAccessPatient so
+// therapists can only act for patients assigned to them).
+>>>>>>> c33b9b9 (Add MindTwin prototype)
 const canActForPatient = (req, patientExternalId) =>
   canAccessPatient(req, patientExternalId);
 
@@ -126,6 +131,7 @@ router.get('/public/therapist-dashboard', authMiddleware, requireRole(['therapis
       return res.status(400).json({ error: 'clinicCode query parameter is required' });
     }
 
+<<<<<<< HEAD
     // A therapist sees only check-ins from patients currently assigned to
     // them; an admin sees the whole clinic.
     const entries = req.userRole === 'admin'
@@ -144,6 +150,14 @@ router.get('/public/therapist-dashboard', authMiddleware, requireRole(['therapis
           ORDER BY created_at DESC
           LIMIT ?
         `).all(clinicCode, req.userId, limit);
+=======
+    const entries = database.prepare(`
+      SELECT * FROM shared_checkins
+      WHERE clinic_code = ?
+      ORDER BY created_at DESC
+      LIMIT ?
+    `).all(clinicCode, limit);
+>>>>>>> c33b9b9 (Add MindTwin prototype)
 
     const uniquePatients = new Set(entries.map((e) => e.patient_external_id));
     const emergencyCount = entries.filter((e) => (e.risk_score || 0) >= 90).length;
@@ -268,6 +282,7 @@ router.get('/public/appointments', authMiddleware, (req, res) => {
       return res.status(400).json({ error: 'clinicCode query parameter is required' });
     }
 
+<<<<<<< HEAD
     // Patients may only view their own appointments; a therapist may view
     // only appointments for patients assigned to them.
     if (req.userRole === 'patient') {
@@ -278,6 +293,11 @@ router.get('/public/appointments', authMiddleware, (req, res) => {
       if (patientExternalId && !canAccessPatient(req, patientExternalId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
+=======
+    // Patients may only view their own appointments.
+    if (req.userRole === 'patient' && patientExternalId !== req.userId) {
+      return res.status(403).json({ error: 'Access denied' });
+>>>>>>> c33b9b9 (Add MindTwin prototype)
     }
 
     let rows = [];
@@ -287,12 +307,15 @@ router.get('/public/appointments', authMiddleware, (req, res) => {
         WHERE clinic_code = ? AND patient_external_id = ?
         ORDER BY scheduled_at ASC
       `).all(clinicCode, patientExternalId);
+<<<<<<< HEAD
     } else if (req.userRole === 'therapist') {
       rows = database.prepare(`
         SELECT * FROM shared_appointments
         WHERE clinic_code = ? AND therapist_external_id = ?
         ORDER BY scheduled_at ASC
       `).all(clinicCode, req.userId);
+=======
+>>>>>>> c33b9b9 (Add MindTwin prototype)
     } else {
       rows = database.prepare(`
         SELECT * FROM shared_appointments
@@ -333,6 +356,7 @@ router.post('/public/treatment-plans/send', authMiddleware, requireRole(['therap
       });
     }
 
+<<<<<<< HEAD
     if (!canAccessPatient(req, patientExternalId)) {
       return res.status(403).json({ error: 'Access denied to this patient record' });
     }
@@ -343,6 +367,8 @@ router.post('/public/treatment-plans/send', authMiddleware, requireRole(['therap
       ? (therapistExternalId || req.userId)
       : req.userId;
 
+=======
+>>>>>>> c33b9b9 (Add MindTwin prototype)
     const id = clientId || uuidv4();
     // Upsert on the (client-generated) id so re-sending the same plan updates
     // it instead of creating duplicates.
@@ -373,7 +399,11 @@ router.post('/public/treatment-plans/send', authMiddleware, requireRole(['therap
       clinicCode,
       patientExternalId,
       patientName || 'Patient',
+<<<<<<< HEAD
       ownerTherapistId,
+=======
+      therapistExternalId || 'therapist_main',
+>>>>>>> c33b9b9 (Add MindTwin prototype)
       therapistName || 'Therapist',
       primaryDiagnosis,
       treatmentApproach || null,
@@ -401,6 +431,7 @@ router.get('/public/treatment-plans', authMiddleware, (req, res) => {
       return res.status(400).json({ error: 'clinicCode query parameter is required' });
     }
 
+<<<<<<< HEAD
     // Patients may only view their own treatment plans; a therapist may view
     // only plans for patients assigned to them.
     if (req.userRole === 'patient') {
@@ -411,6 +442,11 @@ router.get('/public/treatment-plans', authMiddleware, (req, res) => {
       if (patientExternalId && !canAccessPatient(req, patientExternalId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
+=======
+    // Patients may only view their own treatment plans.
+    if (req.userRole === 'patient' && patientExternalId !== req.userId) {
+      return res.status(403).json({ error: 'Access denied' });
+>>>>>>> c33b9b9 (Add MindTwin prototype)
     }
 
     let rows = [];
@@ -420,12 +456,15 @@ router.get('/public/treatment-plans', authMiddleware, (req, res) => {
         WHERE clinic_code = ? AND patient_external_id = ?
         ORDER BY created_at DESC
       `).all(clinicCode, patientExternalId);
+<<<<<<< HEAD
     } else if (req.userRole === 'therapist') {
       rows = database.prepare(`
         SELECT * FROM shared_treatment_plans
         WHERE clinic_code = ? AND therapist_external_id = ?
         ORDER BY created_at DESC
       `).all(clinicCode, req.userId);
+=======
+>>>>>>> c33b9b9 (Add MindTwin prototype)
     } else {
       rows = database.prepare(`
         SELECT * FROM shared_treatment_plans
@@ -535,6 +574,7 @@ router.get('/public/chat/messages', authMiddleware, (req, res) => {
       return res.status(400).json({ error: 'clinicCode, userA, and userB are required' });
     }
 
+<<<<<<< HEAD
     // Only participants may read a conversation. A therapist may read a
     // conversation only when the patient participant is assigned to them;
     // an admin may read any conversation.
@@ -543,6 +583,12 @@ router.get('/public/chat/messages', authMiddleware, (req, res) => {
         && (canAccessPatient(req, userA) || canAccessPatient(req, userB)))
       || req.userId === userA
       || req.userId === userB;
+=======
+    // Only participants (or therapists/admins) may read a conversation.
+    const isParticipant =
+      req.userRole === 'therapist' || req.userRole === 'admin' ||
+      req.userId === userA || req.userId === userB;
+>>>>>>> c33b9b9 (Add MindTwin prototype)
     if (!isParticipant) {
       return res.status(403).json({ error: 'Access denied to this conversation' });
     }

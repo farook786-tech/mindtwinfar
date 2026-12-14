@@ -91,6 +91,33 @@ neutral sentences (for example "ok", "I love my life right now"). Those are mode
 the `review` severity tier. This is the accepted trade-off: false negatives are not acceptable. Watch for alarm
 fatigue in production.
 
+<<<<<<< HEAD
+=======
+#### 2.3.1 Model retraining (2026-12, specificity fix)
+
+The shipped model was retrained with `ml_service/tools/train_crisis_classifier.py`. Training uses the labelled
+safety set plus `ml_service/eval/crisis_train_augment.jsonl` (110 extra neutral, positive, idiom,
+Hinglish-neutral and third-party examples). The challenge and blind sets are held out and are never fitted on.
+Regularisation is chosen with 5-fold CV over the training pool only (`C=2.5`, `tf-idf` 1-2 grams, `min_df=2`).
+
+| Model alone @0.35 | Before | After |
+|---|---|---|
+| Main set (330) recall | 0.942 | 0.996 |
+| Main set (330) specificity | **0.305** | **0.810** |
+| Main set (330) false positives | 73 | 20 |
+| Challenge (79) specificity | 0.211 | 0.684 |
+| Blind (40) specificity | 0.250 | 0.417 |
+
+Combined production recall stays 1.000 on all three sets (the phrase layer is unchanged). The model still has
+one in-sample false negative and two on the blind set, so the documented "model alone is not safe" property
+still holds. Retrain with:
+
+```
+ml_service/.venv/Scripts/python.exe -I ml_service/tools/train_crisis_classifier.py --dry-run
+ml_service/.venv/Scripts/python.exe -I ml_service/tools/train_crisis_classifier.py
+```
+
+>>>>>>> c33b9b9 (Add MindTwin prototype)
 ### 2.4 One shared phrase list
 
 The lexicon lives in `ml_service/crisis_lexicon.json` and is the only place the phrases, threshold and
@@ -153,7 +180,12 @@ It returns `null` if any answer is missing. It is monotonic in every answer; the
 |---|---|---|
 | Python (model + rules + API) | `ml_service/.venv/Scripts/python.exe -I -m pytest ml_service/tests -q -p no:cacheprovider` | 11 passed |
 | Eval report | `ml_service/.venv/Scripts/python.exe -I ml_service/eval/evaluate_crisis.py` | prints the metrics above |
+<<<<<<< HEAD
 | Backend | `cd backend && npx jest` | 89 passed (crisis rules, fail-safe route, PHQ-9 exhaustive + item 9) |
+=======
+| Backend | `cd backend && npx jest` | 181 passed (crisis rules, fail-safe route, PHQ-9 exhaustive + item 9, authorization) |
+| Cloud Functions | `cd functions && npm test` | 63 passed (+ `npm run lint`) |
+>>>>>>> c33b9b9 (Add MindTwin prototype)
 | Flutter | `flutter test` | 31 passed (crisis eval on all 3 sets, lexicon sync, risk monotonicity, anomaly) |
 | Lexicon sync | `ml_service/.venv/Scripts/python.exe -I ml_service/tools/sync_crisis_lexicon.py --check` | in sync |
 
@@ -184,7 +216,11 @@ The ML venv (`ml_service/.venv`) pins scikit-learn 1.6.1 to match the pickles. L
 - The evaluation sets were written by one engineer, not labelled by clinicians, and are small. Rule recall on them is inflated by iteration. Real-world recall on new phrasing is uncertain; the blind first look gave 0.964 for the combined system and 0.393 for rules only.
 - Rule matching is substring-based. Sarcasm, long context, code-mixed spelling variants, other Indian languages, and Hindi with diacritic variants outside the lexicon will be missed. Emoji-only messages (🔪, 💊, 🪦) are not handled.
 - Third-party mentions and educational text are flagged (false positives). Third-party risk ("my friend wants to kill herself") is flagged only by the model.
+<<<<<<< HEAD
 - The TF-IDF model has no documented training data and no calibration. Its specificity at 0.35 is low (0.31 when used alone).
+=======
+- The TF-IDF model is now trained from the labelled safety set plus the checked-in augmentation file (see §2.3.1); it still has no clinical calibration. Alone at 0.35 its specificity is 0.81 (was 0.31).
+>>>>>>> c33b9b9 (Add MindTwin prototype)
 - Risk and anomaly scores are heuristics. Their weights are not validated against outcomes. Anxiety is not collected at all.
 - Recommended next steps:
   - a clinician-labelled, de-identified Hinglish dataset

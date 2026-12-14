@@ -59,6 +59,7 @@ service cloud.firestore {
     function isScore(v) {
       return v is number && v >= 0 && v <= 100;
     }
+<<<<<<< HEAD
     // Caregiver consent map: all three booleans are required and no extras.
     function validCaregiverConsent(c) {
       return c is map
@@ -68,6 +69,8 @@ service cloud.firestore {
         && c.shareWellnessStatus is bool
         && c.shareMedications is bool;
     }
+=======
+>>>>>>> c33b9b9 (Add MindTwin prototype)
 
     // Read access to a per-patient document (vitals, daily_logs,
     // clinical_assessments, crisis_events): the patient themself, or an
@@ -130,6 +133,7 @@ service cloud.firestore {
         && (!('severity' in s) || s.severity == null || (s.severity is string && s.severity.size() <= 64))
         && (!('at' in s) || s.at is timestamp);
     }
+<<<<<<< HEAD
     // Patient data-sharing choices stored at users/{uid}.settings.privacy.
     function validPrivacySettings(p) {
       return p is map
@@ -152,11 +156,17 @@ service cloud.firestore {
             || s.aiSummaryConsentUpdatedAt is timestamp)
         && (!('privacy' in s) || validPrivacySettings(s.privacy));
     }
+=======
+>>>>>>> c33b9b9 (Add MindTwin prototype)
     function ownerUserFieldsValid(d, keys) {
       return (!('name' in keys) || (d.name is string && d.name.size() > 0 && d.name.size() <= 100))
         && (!('phone' in keys) || d.phone == null || (d.phone is string && d.phone.size() <= 32))
         && (!('photoUrl' in keys) || d.photoUrl == null || (d.photoUrl is string && d.photoUrl.size() <= 2048))
+<<<<<<< HEAD
         && (!('settings' in keys) || validSettings(d.settings))
+=======
+        && (!('settings' in keys) || d.settings is map)
+>>>>>>> c33b9b9 (Add MindTwin prototype)
         && (!('latestRiskScore' in keys) || d.latestRiskScore == null || isScore(d.latestRiskScore))
         && (!('latestWellbeingScore' in keys) || d.latestWellbeingScore == null || isScore(d.latestWellbeingScore))
         && (!('latestMoodScore' in keys) || d.latestMoodScore == null || d.latestMoodScore is number)
@@ -428,6 +438,7 @@ service cloud.firestore {
     function journalFields() {
       return ['patientId', 'therapistId', 'source', 'text', 'transcript', 'durationSeconds',
               'hasAudio', 'audioUploaded', 'situation', 'distortion', 'reframedThought',
+<<<<<<< HEAD
               'intensityBefore', 'intensityAfter', 'createdAt', 'clientCreatedAt',
               'language', 'sentiment', 'crisisRisk', 'transcribedAt',
               'emotion', 'emotionConfidence', 'valence', 'arousal', 'toneSource',
@@ -464,6 +475,9 @@ service cloud.firestore {
         && optEnum(d, 'crisisRisk', ['none', 'low', 'high'])
         && optTimestamp(d, 'transcribedAt')
         && validJournalTone(d);
+=======
+              'intensityBefore', 'intensityAfter', 'createdAt', 'clientCreatedAt'];
+>>>>>>> c33b9b9 (Add MindTwin prototype)
     }
     match /journal_entries/{entryId} {
       allow read: if canReadPatientDoc();
@@ -473,7 +487,11 @@ service cloud.firestore {
         && request.resource.data.source in ['voice_journal', 'cbt_reframe']
         && request.resource.data.text is string
         && request.resource.data.text.size() <= 10000
+<<<<<<< HEAD
         && validJournalTranscript(request.resource.data)
+=======
+        && optString(request.resource.data, 'transcript', 10000)
+>>>>>>> c33b9b9 (Add MindTwin prototype)
         && optString(request.resource.data, 'situation', 2000)
         && optString(request.resource.data, 'distortion', 200)
         && optString(request.resource.data, 'reframedThought', 4000)
@@ -484,6 +502,7 @@ service cloud.firestore {
         && optBool(request.resource.data, 'audioUploaded')
         && request.resource.data.createdAt == request.time
         && optTimestamp(request.resource.data, 'clientCreatedAt');
+<<<<<<< HEAD
       allow update: if signedIn()
         && resource.data.patientId == uid()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(journalTranscriptFields())
@@ -491,6 +510,9 @@ service cloud.firestore {
         && request.resource.data.patientId == resource.data.patientId
         && request.resource.data.therapistId == resource.data.therapistId
         && request.resource.data.createdAt == resource.data.createdAt;
+=======
+      allow update: if false;
+>>>>>>> c33b9b9 (Add MindTwin prototype)
       allow delete: if signedIn() && resource.data.patientId == uid();
     }
 
@@ -742,6 +764,7 @@ service cloud.firestore {
           && resource.data.patientId == uid()
           && resource.data.status in ['requested', 'scheduled']
           && ((request.resource.data.status == 'cancelled'
+<<<<<<< HEAD
                && changedKeys().hasOnly(['status', 'updatedAt', 'cancelledBy', 'notes'])
                && request.resource.data.cancelledBy == uid()
                && request.resource.data.updatedAt == request.time
@@ -752,6 +775,11 @@ service cloud.firestore {
                    || (request.resource.data.notes is string
                        && request.resource.data.notes.size() <= 4000
                        && request.resource.data.notes.matches('(?s).*Cancelled by patient: .*'))))
+=======
+               && changedKeys().hasOnly(['status', 'updatedAt', 'cancelledBy'])
+               && request.resource.data.cancelledBy == uid()
+               && request.resource.data.updatedAt == request.time)
+>>>>>>> c33b9b9 (Add MindTwin prototype)
               || (resource.data.status == 'scheduled'
                   && changedKeys().hasOnly(['callStatus', 'callUpdatedAt'])
                   && request.resource.data.callStatus in ['waiting', 'active', 'ended']
@@ -842,6 +870,7 @@ service cloud.firestore {
             && resource.data.get('caregiverEmail', '') == request.auth.token.email)
       );
       allow create: if signedIn() && (
+<<<<<<< HEAD
         // Patient creates a pending invite. The email is stored lowercase so
         // it matches the caregiver's equality query and this rule exactly.
         (isPatient()
@@ -867,15 +896,33 @@ service cloud.firestore {
           && request.resource.data.caregiverEmail.lower() == request.auth.token.email.lower()
           && request.resource.data.status == 'active'
           && validCaregiverConsent(request.resource.data.consent)
+=======
+        // Patient creates a pending invite.
+        (isPatient()
+          && request.resource.data.patientId == uid()
+          && request.resource.data.keys().hasAll(['patientId', 'patientName', 'caregiverEmail', 'status', 'consent', 'createdAt'])
+          && request.resource.data.status == 'pending'
+          && request.resource.data.consent is map
+          && request.resource.data.createdAt == request.time)
+        // Caregiver accepts a pending invite by creating <patientId>_<uid()>.
+        || (request.auth.token.email != null
+          && request.resource.data.caregiverUid == uid()
+          && request.resource.data.status == 'active'
+>>>>>>> c33b9b9 (Add MindTwin prototype)
           && request.resource.data.pendingLinkId is string
           && linkId == request.resource.data.patientId + '_' + uid()
           && exists(/databases/$(database)/documents/caregiver_links/$(request.resource.data.pendingLinkId))
           && get(/databases/$(database)/documents/caregiver_links/$(request.resource.data.pendingLinkId)).data.status == 'pending'
+<<<<<<< HEAD
           && get(/databases/$(database)/documents/caregiver_links/$(request.resource.data.pendingLinkId)).data.caregiverEmail.lower() == request.auth.token.email.lower()
+=======
+          && get(/databases/$(database)/documents/caregiver_links/$(request.resource.data.pendingLinkId)).data.caregiverEmail == request.auth.token.email
+>>>>>>> c33b9b9 (Add MindTwin prototype)
           && request.resource.data.patientId == get(/databases/$(database)/documents/caregiver_links/$(request.resource.data.pendingLinkId)).data.patientId
           && request.resource.data.consent == get(/databases/$(database)/documents/caregiver_links/$(request.resource.data.pendingLinkId)).data.consent
           && request.resource.data.acceptedAt == request.time)
       );
+<<<<<<< HEAD
       allow update: if signedIn()
         && resource.data.patientId == uid()
         && changedKeys().hasOnly(['consent', 'caregiverName', 'updatedAt'])
@@ -888,6 +935,19 @@ service cloud.firestore {
             && request.auth.token.get('email_verified', false) == true
             && resource.data.get('caregiverEmail', '').lower() == request.auth.token.email.lower())
       );
+=======
+      allow update: if signedIn() && (
+        (resource.data.patientId == uid()
+          && changedKeys().hasOnly(['status', 'consent', 'caregiverName', 'updatedAt']))
+        || (request.auth.token.email != null
+            && resource.data.get('caregiverEmail', '') == request.auth.token.email
+            && resource.data.status == 'pending'
+            && request.resource.data.status == 'active'
+            && request.resource.data.caregiverUid == uid()
+            && changedKeys().hasOnly(['status', 'caregiverUid', 'caregiverName', 'acceptedAt']))
+      );
+      allow delete: if signedIn() && resource.data.patientId == uid();
+>>>>>>> c33b9b9 (Add MindTwin prototype)
     }
 
     // Everything else (incl. alert_cooldowns, push_receipts and legacy

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import 'auth_service.dart';
 
+<<<<<<< HEAD
 /// A user-correctable caregiver invite/accept failure.
 ///
 /// The message is safe to show directly in the UI.
@@ -15,6 +16,8 @@ class CaregiverException implements Exception {
   String toString() => message;
 }
 
+=======
+>>>>>>> c33b9b9 (Add MindTwin prototype)
 @immutable
 class CaregiverConsent {
   final bool shareCrisisAlerts;
@@ -51,7 +54,11 @@ class CaregiverLink {
   final String caregiverEmail;
   final String? caregiverUid;
   final String? caregiverName;
+<<<<<<< HEAD
   final String status; // 'pending' | 'active'
+=======
+  final String status; // 'pending' | 'active' | 'revoked'
+>>>>>>> c33b9b9 (Add MindTwin prototype)
   final CaregiverConsent consent;
 
   const CaregiverLink({
@@ -75,6 +82,7 @@ class CaregiverLink {
       caregiverUid: d['caregiverUid']?.toString(),
       caregiverName: d['caregiverName']?.toString(),
       status: (d['status'] ?? 'pending').toString(),
+<<<<<<< HEAD
       consent: CaregiverConsent.fromMap(
           (d['consent'] as Map?)?.cast<String, dynamic>()),
     );
@@ -94,10 +102,19 @@ class CaregiverLink {
 ///      the pending invite. The deterministic id is what Firestore rules use
 ///      to authorize consented reads (`isConsentedCaregiver`).
 ///   4. Revoking deletes both docs, which removes access in real time.
+=======
+      consent: CaregiverConsent.fromMap((d['consent'] as Map?)?.cast<String, dynamic>()),
+    );
+  }
+}
+
+/// Manages consent-gated Caregiver / Family Companion links in real time.
+>>>>>>> c33b9b9 (Add MindTwin prototype)
 class CaregiverService {
   CaregiverService._();
   static final CaregiverService instance = CaregiverService._();
 
+<<<<<<< HEAD
   /// Business guard: a patient may link a small, reviewable care circle.
   static const int maxCaregivers = 5;
 
@@ -132,23 +149,37 @@ class CaregiverService {
     return byKey.values.toList();
   }
 
+=======
+  final FirebaseFirestore _db = FirebaseFirestore.instance;
+
+>>>>>>> c33b9b9 (Add MindTwin prototype)
   Stream<List<CaregiverLink>> streamMyCaregivers(String patientId) {
     return _db
         .collection('caregiver_links')
         .where('patientId', isEqualTo: patientId)
         .snapshots()
+<<<<<<< HEAD
         .map((s) => visibleLinks(s.docs.map(CaregiverLink.fromDoc).toList()));
+=======
+        .map((s) => s.docs.map(CaregiverLink.fromDoc).toList());
+>>>>>>> c33b9b9 (Add MindTwin prototype)
   }
 
   Stream<List<CaregiverLink>> streamLinksForCaregiverEmail(String email) {
     return _db
         .collection('caregiver_links')
+<<<<<<< HEAD
         .where('caregiverEmail', isEqualTo: normalizeEmail(email))
         .snapshots()
         .map((s) => visibleLinks(
               s.docs.map(CaregiverLink.fromDoc).toList(),
               byPatient: true,
             ));
+=======
+        .where('caregiverEmail', isEqualTo: email.trim().toLowerCase())
+        .snapshots()
+        .map((s) => s.docs.map(CaregiverLink.fromDoc).toList());
+>>>>>>> c33b9b9 (Add MindTwin prototype)
   }
 
   Future<void> inviteCaregiver({
@@ -156,6 +187,7 @@ class CaregiverService {
     required CaregiverConsent consent,
   }) async {
     final user = FirebaseAuth.instance.currentUser;
+<<<<<<< HEAD
     if (user == null) throw const CaregiverException('Sign in required.');
 
     final email = normalizeEmail(caregiverEmail);
@@ -199,11 +231,24 @@ class CaregiverService {
             ? user.displayName!.trim()
             : 'Patient');
 
+=======
+    if (user == null) throw Exception('Sign in required.');
+    final name = AuthService().getCurrentUser()?['name']?.toString().trim();
+    final patientName = (name != null && name.isNotEmpty)
+        ? name
+        : (user.displayName?.trim().isNotEmpty == true ? user.displayName!.trim() : 'Patient');
+
+    final normalizedEmail = caregiverEmail.trim().toLowerCase();
+>>>>>>> c33b9b9 (Add MindTwin prototype)
     final id = '${user.uid}_pending_${DateTime.now().millisecondsSinceEpoch}';
     await _db.collection('caregiver_links').doc(id).set({
       'patientId': user.uid,
       'patientName': patientName,
+<<<<<<< HEAD
       'caregiverEmail': email,
+=======
+      'caregiverEmail': normalizedEmail,
+>>>>>>> c33b9b9 (Add MindTwin prototype)
       'status': 'pending',
       'consent': consent.toMap(),
       'createdAt': FieldValue.serverTimestamp(),
@@ -217,6 +262,7 @@ class CaregiverService {
     });
   }
 
+<<<<<<< HEAD
   /// Removes a pending invite or an active link. For an active link the paired
   /// pending invite (if a legacy doc still has one) is removed too.
   Future<void> revokeLink(String linkId) async {
@@ -235,10 +281,15 @@ class CaregiverService {
       batch.delete(_db.collection('caregiver_links').doc(pendingId));
     }
     await batch.commit();
+=======
+  Future<void> revokeLink(String linkId) async {
+    await _db.collection('caregiver_links').doc(linkId).delete();
+>>>>>>> c33b9b9 (Add MindTwin prototype)
   }
 
   Future<void> acceptPendingInvite(CaregiverLink pending) async {
     final user = FirebaseAuth.instance.currentUser;
+<<<<<<< HEAD
     if (user == null) throw const CaregiverException('Sign in required.');
     if (!pending.isPending) {
       throw const CaregiverException(
@@ -308,12 +359,32 @@ class CaregiverService {
       'caregiverEmail': normalizeEmail(pending.caregiverEmail),
       'caregiverUid': user.uid,
       'caregiverName': caregiverName,
+=======
+    if (user == null) throw Exception('Sign in required.');
+    final activeId = '${pending.patientId}_${user.uid}';
+    final batch = _db.batch();
+    batch.set(_db.collection('caregiver_links').doc(activeId), {
+      'patientId': pending.patientId,
+      'patientName': pending.patientName,
+      'caregiverEmail': pending.caregiverEmail,
+      'caregiverUid': user.uid,
+      'caregiverName': user.displayName ?? user.email ?? 'Caregiver',
+>>>>>>> c33b9b9 (Add MindTwin prototype)
       'status': 'active',
       'consent': pending.consent.toMap(),
       'pendingLinkId': pending.id,
       'acceptedAt': FieldValue.serverTimestamp(),
     });
+<<<<<<< HEAD
     batch.delete(pendingRef);
+=======
+    batch.update(_db.collection('caregiver_links').doc(pending.id), {
+      'status': 'active',
+      'caregiverUid': user.uid,
+      'caregiverName': user.displayName ?? user.email ?? 'Caregiver',
+      'acceptedAt': FieldValue.serverTimestamp(),
+    });
+>>>>>>> c33b9b9 (Add MindTwin prototype)
     await batch.commit();
   }
 }

@@ -6,6 +6,10 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/twin_chart.dart';
 import '../../services/auth_service.dart';
+<<<<<<< HEAD
+=======
+import '../../services/vitals_repository.dart';
+>>>>>>> c33b9b9 (Add MindTwin prototype)
 import '../../services/wearable_sync_service.dart';
 import '../../widgets/patient_vitals_panel.dart';
 import '../../widgets/twin_drift_card.dart';
@@ -21,8 +25,17 @@ class MyTwinScreen extends StatefulWidget {
 class _MyTwinScreenState extends State<MyTwinScreen> {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final AuthService _authService = AuthService();
+<<<<<<< HEAD
   int? _selectedChartIndex;
   int _refreshVersion = 0;
+=======
+  final VitalsRepository _vitalsRepository = VitalsRepository();
+  int? _selectedChartIndex;
+  int _refreshVersion = 0;
+  // One shared Firestore listener for the live-watch banner (never rebuilt per frame).
+  Stream<VitalReading?>? _latestHrStream;
+  String? _latestHrStreamFor;
+>>>>>>> c33b9b9 (Add MindTwin prototype)
 
   @override
   void initState() {
@@ -52,6 +65,7 @@ class _MyTwinScreenState extends State<MyTwinScreen> {
     return null;
   }
 
+<<<<<<< HEAD
   // Firestore's `limit(n)` without an `orderBy` returns the first n documents
   // in name order, not the newest ones. All three feeds order by timestamp so
   // the "latest" cards and 7-day twin are built from real recent data.
@@ -80,6 +94,66 @@ class _MyTwinScreenState extends State<MyTwinScreen> {
         .orderBy('timestamp', descending: true)
         .limit(5)
         .snapshots();
+=======
+  Stream<QuerySnapshot<Map<String, dynamic>>> _lastSevenLogsFallback(String patientId) {
+    try {
+      return _firestore
+          .collection('daily_logs')
+          .where('patientId', isEqualTo: patientId)
+          .limit(7)
+          .snapshots();
+    } catch (_) {
+      return const Stream<QuerySnapshot<Map<String, dynamic>>>.empty();
+    }
+  }
+
+  Stream<QuerySnapshot<Map<String, dynamic>>> _lastSevenLogs(String patientId) {
+    try {
+      return _firestore
+          .collection('daily_logs')
+          .where('patientId', isEqualTo: patientId)
+          .limit(7)
+          .snapshots();
+    } catch (_) {
+      return _lastSevenLogsFallback(patientId);
+    }
+  }
+
+  Stream<QuerySnapshot<Map<String, dynamic>>> _latestLogFallback(String patientId) {
+    try {
+      return _firestore
+          .collection('daily_logs')
+          .where('patientId', isEqualTo: patientId)
+          .limit(10)
+          .snapshots();
+    } catch (_) {
+      return const Stream<QuerySnapshot<Map<String, dynamic>>>.empty();
+    }
+  }
+
+  Stream<QuerySnapshot<Map<String, dynamic>>> _latestLog(String patientId) {
+    try {
+      return _firestore
+          .collection('daily_logs')
+          .where('patientId', isEqualTo: patientId)
+          .limit(10)
+          .snapshots();
+    } catch (_) {
+      return _latestLogFallback(patientId);
+    }
+  }
+
+  Stream<QuerySnapshot<Map<String, dynamic>>> _latestClinicalAssessments(String patientId) {
+    try {
+      return _firestore
+          .collection('clinical_assessments')
+          .where('patientId', isEqualTo: patientId)
+          .limit(5)
+          .snapshots();
+    } catch (_) {
+      return const Stream<QuerySnapshot<Map<String, dynamic>>>.empty();
+    }
+>>>>>>> c33b9b9 (Add MindTwin prototype)
   }
 
   _RiskBand _riskBand(double score) {
@@ -579,6 +653,28 @@ class _MyTwinScreenState extends State<MyTwinScreen> {
     );
   }
 
+<<<<<<< HEAD
+=======
+  Stream<VitalReading?> _latestHeartRateStream(String patientId) {
+    if (_latestHrStreamFor != patientId) {
+      _latestHrStreamFor = patientId;
+      _latestHrStream = _vitalsRepository.watchLatestHeartRate(patientId);
+    }
+    return _latestHrStream!;
+  }
+
+  /// "just now", "3 min ago", "2 h 5 min ago".
+  static String _ageLabel(Duration? age) {
+    if (age == null || age.isNegative) return 'just now';
+    if (age.inSeconds < 90) return 'just now';
+    if (age.inMinutes < 60) return '${age.inMinutes} min ago';
+    final hours = age.inHours;
+    final minutes = age.inMinutes % 60;
+    if (hours < 24) return minutes == 0 ? '$hours h ago' : '$hours h $minutes min ago';
+    return '${age.inDays} d ago';
+  }
+
+>>>>>>> c33b9b9 (Add MindTwin prototype)
   Widget _buildWearableVitalsCard() {
     final patientId = _patientId;
     if (patientId == null) return const SizedBox.shrink();
@@ -587,22 +683,55 @@ class _MyTwinScreenState extends State<MyTwinScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // Real watch connection state (Wear OS Data Layer capability), never assumed.
+<<<<<<< HEAD
         ValueListenableBuilder<WatchStatus?>(
           valueListenable: syncService.watchStatus,
           builder: (context, status, _) {
             final connected = status?.connected == true;
             final label = status == null
+=======
+        // A recent reading means live data is arriving, with or without a Bluetooth pairing.
+        StreamBuilder<VitalReading?>(
+          stream: _latestHeartRateStream(patientId),
+          builder: (context, latestSnapshot) {
+            final latestAt = latestSnapshot.data?.measuredAt.toLocal();
+            final latestAge = latestAt == null ? null : DateTime.now().difference(latestAt);
+            final liveRecent =
+                latestAge != null && !latestAge.isNegative && latestAge.inMinutes < 15;
+            return ValueListenableBuilder<WatchStatus?>(
+          valueListenable: syncService.watchStatus,
+          builder: (context, status, _) {
+            final connected = status?.connected == true;
+            final cloudLive = !connected && liveRecent;
+            final label = cloudLive
+                ? 'Live via cloud · ${_ageLabel(latestAge)}'
+                : status == null
+>>>>>>> c33b9b9 (Add MindTwin prototype)
                 ? 'Watch status unknown'
                 : connected
                     ? 'Watch connected${status.nodeNames.isNotEmpty ? ' · ${status.nodeNames.first}' : ''}'
                     : status.pairedNodeConnected
                         ? 'Watch reachable, MindTwin watch app not installed'
+<<<<<<< HEAD
                         : 'Watch not connected';
             final color = connected ? AppTheme.safeGreen : AppTheme.warningAmber;
             // "Link your watch" guidance: the watch component is part of this app.
             final String? hint;
             final Widget? action;
             if (status == null) {
+=======
+                        : 'No live watch readings yet';
+            final color = connected || cloudLive ? AppTheme.safeGreen : AppTheme.warningAmber;
+            // "Link your watch" guidance: the watch component is part of this app.
+            final String? hint;
+            final Widget? action;
+            if (cloudLive) {
+              hint = 'Heart rate reaches your therapist over the internet, so no Bluetooth '
+                  'pairing is needed. Last reading ${_ageLabel(latestAge)}. Keep the watch on '
+                  'Wi-Fi (or near its own phone) for an update every minute.';
+              action = null;
+            } else if (status == null) {
+>>>>>>> c33b9b9 (Add MindTwin prototype)
               hint = null;
               action = null;
             } else if (connected) {
@@ -623,9 +752,16 @@ class _MyTwinScreenState extends State<MyTwinScreen> {
                 label: const Text('Install on watch'),
               );
             } else {
+<<<<<<< HEAD
               hint = 'Pair your Wear OS / Galaxy Watch with your phone (Galaxy Wearable app), keep it '
                   'nearby, then tap refresh. Any watch that syncs to Health Connect (e.g. via '
                   'Samsung Health or Fitbit) also works: allow Health Connect below.';
+=======
+              hint = 'No recent heart rate. Either pair the watch with this phone (Galaxy Wearable '
+                  'app) and keep it nearby, or keep the watch connected to Wi-Fi so MindTwin on the '
+                  'watch can send readings directly. Watches that sync to Health Connect (Samsung '
+                  'Health, Fitbit, etc.) also work: allow Health Connect below.';
+>>>>>>> c33b9b9 (Add MindTwin prototype)
               action = null;
             }
             return Padding(
@@ -635,7 +771,12 @@ class _MyTwinScreenState extends State<MyTwinScreen> {
                 children: [
                   Row(
                     children: [
+<<<<<<< HEAD
                       Icon(connected ? Icons.watch_rounded : Icons.watch_off_outlined, color: color, size: 18),
+=======
+                      Icon(connected || cloudLive ? Icons.watch_rounded : Icons.watch_off_outlined,
+                          color: color, size: 18),
+>>>>>>> c33b9b9 (Add MindTwin prototype)
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(label, style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w600)),
@@ -662,6 +803,11 @@ class _MyTwinScreenState extends State<MyTwinScreen> {
               ),
             );
           },
+<<<<<<< HEAD
+=======
+            );
+          },
+>>>>>>> c33b9b9 (Add MindTwin prototype)
         ),
         ValueListenableBuilder<HealthConnectState>(
           valueListenable: syncService.healthConnectState,

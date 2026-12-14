@@ -8,6 +8,32 @@ const router = express.Router();
 const db = DatabaseService.getInstance();
 const notificationService = new NotificationService();
 
+<<<<<<< HEAD
+=======
+// Load an alert together with the owning patient's identity/assignment so the
+// caller can be authorized against the same source of truth as the other routes.
+function loadAlertWithPatient(database, alertId) {
+  return database.prepare(`
+    SELECT ca.*,
+           p.user_id AS patient_user_id,
+           p.therapist_id AS patient_therapist_id
+    FROM crisis_alerts ca
+    LEFT JOIN patients p ON ca.patient_id = p.id
+    WHERE ca.id = ?
+  `).get(alertId);
+}
+
+// A patient may read their own alerts; only the patient's assigned therapist
+// (or an admin) may read someone else's alert. Mirrors firestore.rules.
+function canViewAlert(req, alert) {
+  if (req.userRole === 'admin') return true;
+  if (alert.patient_id === req.userId) return true;
+  if (alert.patient_user_id && alert.patient_user_id === req.userId) return true;
+  if (req.userRole === 'therapist' && alert.patient_therapist_id === req.userId) return true;
+  return false;
+}
+
+>>>>>>> c33b9b9 (Add MindTwin prototype)
 // POST /api/alerts/sos
 // Patient-triggered SOS. Creates a crisis alert and notifies the patient's
 // assigned therapist in real time.
@@ -63,6 +89,7 @@ router.post('/sos', authMiddleware, requirePatientAccess, async (req, res) => {
   }
 });
 
+<<<<<<< HEAD
 // Load an alert together with the owning patient's identities so every read
 // and write can be authorised (the alert row itself only stores patient_id).
 const loadAlert = (alertId) => {
@@ -85,6 +112,8 @@ const canAccessAlert = (req, alert) => {
     || alert.patient_therapist_id === req.userId;
 };
 
+=======
+>>>>>>> c33b9b9 (Add MindTwin prototype)
 // Get alerts for current user (therapist or patient)
 router.get('/', authMiddleware, (req, res) => {
   try {
@@ -110,13 +139,24 @@ router.get('/', authMiddleware, (req, res) => {
 // Get alert by ID
 router.get('/:alertId', authMiddleware, (req, res) => {
   try {
+<<<<<<< HEAD
     const alert = loadAlert(req.params.alertId);
+=======
+    const database = db.getDB();
+    const alert = loadAlertWithPatient(database, req.params.alertId);
+>>>>>>> c33b9b9 (Add MindTwin prototype)
 
     if (!alert) {
       return res.status(404).json({ error: 'Alert not found' });
     }
+<<<<<<< HEAD
     if (!canAccessAlert(req, alert)) {
       return res.status(403).json({ error: 'Access denied' });
+=======
+
+    if (!canViewAlert(req, alert)) {
+      return res.status(403).json({ error: 'Access denied to this alert' });
+>>>>>>> c33b9b9 (Add MindTwin prototype)
     }
 
     res.json({ alert });
@@ -125,22 +165,41 @@ router.get('/:alertId', authMiddleware, (req, res) => {
   }
 });
 
+<<<<<<< HEAD
 // Update alert status (only the patient's therapist or an admin).
 router.patch('/:alertId', authMiddleware, (req, res) => {
   try {
     const database = db.getDB();
     const existing = loadAlert(req.params.alertId);
+=======
+// Update alert status
+router.patch('/:alertId', authMiddleware, (req, res) => {
+  try {
+    const database = db.getDB();
+    const existing = loadAlertWithPatient(database, req.params.alertId);
+>>>>>>> c33b9b9 (Add MindTwin prototype)
 
     if (!existing) {
       return res.status(404).json({ error: 'Alert not found' });
     }
+<<<<<<< HEAD
     const isOwnerTherapist = existing.patient_therapist_id === req.userId;
     if (req.userRole !== 'admin' && !isOwnerTherapist) {
       return res.status(403).json({ error: 'Only the assigned therapist can update this alert' });
+=======
+
+    // Only the patient's assigned therapist (or an admin) may change an alert.
+    // Patients can raise SOS alerts but must not resolve/alter their severity.
+    const isAssignedTherapist =
+      req.userRole === 'therapist' && existing.patient_therapist_id === req.userId;
+    if (req.userRole !== 'admin' && !isAssignedTherapist) {
+      return res.status(403).json({ error: 'Access denied to this alert' });
+>>>>>>> c33b9b9 (Add MindTwin prototype)
     }
 
     const { resolved, severity, description } = req.body;
 
+<<<<<<< HEAD
     if (resolved !== undefined && typeof resolved !== 'boolean' && resolved !== 0 && resolved !== 1) {
       return res.status(400).json({ error: 'resolved must be a boolean' });
     }
@@ -153,6 +212,8 @@ router.patch('/:alertId', authMiddleware, (req, res) => {
       return res.status(400).json({ error: 'description must be a string of at most 5000 characters' });
     }
 
+=======
+>>>>>>> c33b9b9 (Add MindTwin prototype)
     const updateStmt = database.prepare(`
       UPDATE crisis_alerts
       SET resolved = COALESCE(?, resolved),
@@ -162,6 +223,7 @@ router.patch('/:alertId', authMiddleware, (req, res) => {
       WHERE id = ?
     `);
 
+<<<<<<< HEAD
     const resolvedFlag = resolved === undefined
       ? null
       : (resolved === true || resolved === 1 ? 1 : 0);
@@ -172,6 +234,9 @@ router.patch('/:alertId', authMiddleware, (req, res) => {
       resolvedFlag,
       req.params.alertId,
     );
+=======
+    updateStmt.run(resolved, severity, description, resolved, req.params.alertId);
+>>>>>>> c33b9b9 (Add MindTwin prototype)
 
     const alert = database.prepare('SELECT * FROM crisis_alerts WHERE id = ?')
       .get(req.params.alertId);

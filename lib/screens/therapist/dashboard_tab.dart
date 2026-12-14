@@ -12,6 +12,7 @@ import 'patients_tab.dart';
 import 'real_time_alerts_center_screen.dart';
 import 'simulator_tab.dart';
 
+<<<<<<< HEAD
 class DashboardTab extends StatefulWidget {
   const DashboardTab({super.key});
 
@@ -53,6 +54,12 @@ class _DashboardTabState extends State<DashboardTab> {
   }
 
   @override
+=======
+class DashboardTab extends StatelessWidget {
+  const DashboardTab({super.key});
+
+  @override
+>>>>>>> c33b9b9 (Add MindTwin prototype)
   Widget build(BuildContext context) {
     final therapistId = AuthService().currentUserId;
 
@@ -66,14 +73,22 @@ class _DashboardTabState extends State<DashboardTab> {
       );
     }
 
+<<<<<<< HEAD
     _bindStreams(therapistId);
 
     return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
       stream: _therapistStream,
+=======
+    final usersRef = FirebaseFirestore.instance.collection('users');
+
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: usersRef.doc(therapistId).snapshots(),
+>>>>>>> c33b9b9 (Add MindTwin prototype)
       builder: (context, therapistSnapshot) {
         final therapistName = _safeString(therapistSnapshot.data?.data()?['name'], fallback: 'Therapist');
 
         return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+<<<<<<< HEAD
           stream: _patientsStream,
           builder: (context, patientsSnapshot) {
             return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
@@ -81,6 +96,27 @@ class _DashboardTabState extends State<DashboardTab> {
               builder: (context, crisisSnapshot) {
                 return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
                   stream: _logsStream,
+=======
+          stream: usersRef
+              .where('role', isEqualTo: 'patient')
+              .where('therapistId', isEqualTo: therapistId)
+              .snapshots(),
+          builder: (context, patientsSnapshot) {
+            return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+              stream: FirebaseFirestore.instance
+                  .collection('crisis_events')
+                  .where('therapistId', isEqualTo: therapistId)
+                  .where('acknowledged', isEqualTo: false)
+                  .snapshots(),
+              builder: (context, crisisSnapshot) {
+                return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                  stream: FirebaseFirestore.instance
+                      .collection('daily_logs')
+                      .where('therapistId', isEqualTo: therapistId)
+                      .orderBy('timestamp', descending: true)
+                      .limit(300)
+                      .snapshots(),
+>>>>>>> c33b9b9 (Add MindTwin prototype)
                   builder: (context, logsSnapshot) {
                         final isLoading = therapistSnapshot.connectionState == ConnectionState.waiting ||
                             patientsSnapshot.connectionState == ConnectionState.waiting ||
@@ -381,7 +417,13 @@ class _SummaryGrid extends StatelessWidget {
         crossAxisCount: 2,
         mainAxisSpacing: 10,
         crossAxisSpacing: 10,
+<<<<<<< HEAD
         childAspectRatio: 1.46,
+=======
+        // Fixed height instead of an aspect ratio: on narrow phones the 2-column
+        // cards are ~136 dp wide and an aspect ratio made them shorter than their text.
+        mainAxisExtent: 124,
+>>>>>>> c33b9b9 (Add MindTwin prototype)
       ),
       itemCount: cards.length,
       itemBuilder: (context, index) {
@@ -404,6 +446,11 @@ class _SummaryGrid extends StatelessWidget {
                   Expanded(
                     child: Text(
                       card.title,
+<<<<<<< HEAD
+=======
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+>>>>>>> c33b9b9 (Add MindTwin prototype)
                       style: TextStyle(
                         color: AppColors.ink.withValues(alpha: 0.74),
                         fontSize: 12,
@@ -417,12 +464,21 @@ class _SummaryGrid extends StatelessWidget {
                 card.value,
                 style: TextStyle(
                   color: card.color,
+<<<<<<< HEAD
                   fontSize: 28,
+=======
+                  fontSize: 26,
+>>>>>>> c33b9b9 (Add MindTwin prototype)
                   fontWeight: FontWeight.w800,
                 ),
               ),
               Text(
                 card.subtitle,
+<<<<<<< HEAD
+=======
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+>>>>>>> c33b9b9 (Add MindTwin prototype)
                 style: TextStyle(
                   color: AppColors.ink.withValues(alpha: 0.48),
                   fontSize: 11,

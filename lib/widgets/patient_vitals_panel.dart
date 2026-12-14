@@ -16,12 +16,26 @@ import '../services/vitals_repository.dart';
 /// open instead of ~1,440 (docs/DATA_MODEL.md "Free-tier budget"). Requires Firestore
 /// composite index `vitals (patientId ASC, measuredAt DESC)`.
 class PatientVitalsPanel extends StatelessWidget {
+<<<<<<< HEAD
   const PatientVitalsPanel({super.key, required this.patientId});
 
   final String patientId;
 
   @override
   Widget build(BuildContext context) => _VitalsPanelBody(patientId: patientId);
+=======
+  const PatientVitalsPanel({super.key, required this.patientId, this.respectHeartRateConsent = false});
+
+  final String patientId;
+
+  /// When true (therapist views), heart rate is hidden if the patient turned off
+  /// settings.liveHeartRateConsent in their privacy settings.
+  final bool respectHeartRateConsent;
+
+  @override
+  Widget build(BuildContext context) =>
+      _VitalsPanelBody(patientId: patientId, respectHeartRateConsent: respectHeartRateConsent);
+>>>>>>> c33b9b9 (Add MindTwin prototype)
 }
 
 class _Thresholds {
@@ -43,8 +57,14 @@ class _Thresholds {
 }
 
 class _VitalsPanelBody extends StatefulWidget {
+<<<<<<< HEAD
   const _VitalsPanelBody({required this.patientId});
   final String patientId;
+=======
+  const _VitalsPanelBody({required this.patientId, this.respectHeartRateConsent = false});
+  final String patientId;
+  final bool respectHeartRateConsent;
+>>>>>>> c33b9b9 (Add MindTwin prototype)
 
   @override
   State<_VitalsPanelBody> createState() => _VitalsPanelBodyState();
@@ -101,7 +121,16 @@ class _VitalsPanelBodyState extends State<_VitalsPanelBody> {
     return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
       stream: _user,
       builder: (context, userSnap) {
+<<<<<<< HEAD
         final thresholds = _Thresholds.from(userSnap.data?.data());
+=======
+        final user = userSnap.data?.data();
+        final thresholds = _Thresholds.from(user);
+        // Consent lives on the patient's own user doc: settings.liveHeartRateConsent.
+        // Absent means "not turned off" (default on), matching the patient screen.
+        final hrConsent = !widget.respectHeartRateConsent ||
+            !(user?['settings'] is Map && (user!['settings'] as Map)['liveHeartRateConsent'] == false);
+>>>>>>> c33b9b9 (Add MindTwin prototype)
         return StreamBuilder<List<VitalReading>>(
           stream: _vitals,
           builder: (context, snap) {
@@ -117,7 +146,11 @@ class _VitalsPanelBodyState extends State<_VitalsPanelBody> {
                 child: Center(child: CircularProgressIndicator(color: AppTheme.primaryIndigo)),
               ));
             }
+<<<<<<< HEAD
             return _card(_content(snap.data!, thresholds, userSnap.data?.data()));
+=======
+            return _card(_content(snap.data!, thresholds, user, hrConsent: hrConsent));
+>>>>>>> c33b9b9 (Add MindTwin prototype)
           },
         );
       },
@@ -143,11 +176,22 @@ class _VitalsPanelBodyState extends State<_VitalsPanelBody> {
     return VitalReading(type: type, value: v.toDouble(), measuredAt: at.toDate(), source: 'summary');
   }
 
+<<<<<<< HEAD
   Widget _content(List<VitalReading> all0, _Thresholds th, Map<String, dynamic>? user) {
     final now = DateTime.now();
     final start = _windowStart;
     final all = all0.where((r) => !r.measuredAt.isBefore(start)).toList(); // newest first
     final hr = all.where((r) => r.type == VitalType.heartRate && r.value.isFinite).toList(); // newest first
+=======
+  Widget _content(List<VitalReading> all0, _Thresholds th, Map<String, dynamic>? user,
+      {bool hrConsent = true}) {
+    final now = DateTime.now();
+    final start = _windowStart;
+    final all = all0.where((r) => !r.measuredAt.isBefore(start)).toList(); // newest first
+    final hr = hrConsent
+        ? all.where((r) => r.type == VitalType.heartRate && r.value.isFinite).toList()
+        : const <VitalReading>[]; // newest first
+>>>>>>> c33b9b9 (Add MindTwin prototype)
     final latestHr = hr.isNotEmpty ? hr.first : null;
     final today = DateTime(now.year, now.month, now.day);
     final userSleep = _latestFromUser(user, VitalType.sleep);
@@ -174,6 +218,16 @@ class _VitalsPanelBodyState extends State<_VitalsPanelBody> {
           if (latestHr != null)
             Text(_source(latestHr.source), style: TextStyle(color: AppColors.ink54, fontSize: 11)),
         ]),
+<<<<<<< HEAD
+=======
+        if (!hrConsent)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: _warning('Heart-rate sharing is turned off by this patient. '
+                'Sleep and steps are still shown.'),
+          )
+        else ...[
+>>>>>>> c33b9b9 (Add MindTwin prototype)
         if (latestHr == null)
           _warning('No heart-rate data received in the last 24 hours.')
         else if (staleFor! > _staleAfter)
@@ -217,6 +271,10 @@ class _VitalsPanelBodyState extends State<_VitalsPanelBody> {
             ),
           ),
         const SizedBox(height: 12),
+<<<<<<< HEAD
+=======
+        ],
+>>>>>>> c33b9b9 (Add MindTwin prototype)
         Row(children: [
           Expanded(
             child: _tile(

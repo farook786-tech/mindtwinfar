@@ -13,6 +13,7 @@ import '../chat/chat_screen.dart';
 /// risk, PHQ-9 severe, vital out of range) is a `crisis_events` document
 /// (see docs/DATA_MODEL.md). The old `anomalies` section was removed: no
 /// Cloud Function writes that collection, so it could only ever be empty.
+<<<<<<< HEAD
 class RealTimeAlertsCenterScreen extends StatefulWidget {
   const RealTimeAlertsCenterScreen({super.key});
 
@@ -45,6 +46,12 @@ class _RealTimeAlertsCenterScreenState
   }
 
   @override
+=======
+class RealTimeAlertsCenterScreen extends StatelessWidget {
+  const RealTimeAlertsCenterScreen({super.key});
+
+  @override
+>>>>>>> c33b9b9 (Add MindTwin prototype)
   Widget build(BuildContext context) {
     final therapistId = AuthService().currentUserId;
     if (therapistId == null) {
@@ -57,7 +64,20 @@ class _RealTimeAlertsCenterScreenState
       );
     }
 
+<<<<<<< HEAD
     _bindStreams(therapistId);
+=======
+    final events = FirebaseFirestore.instance.collection('crisis_events');
+    // Rules are not filters: every query is constrained to therapistId == me.
+    final activeQuery = events
+        .where('therapistId', isEqualTo: therapistId)
+        .where('acknowledged', isEqualTo: false)
+        .orderBy('timestamp', descending: true);
+    final historyQuery = events
+        .where('therapistId', isEqualTo: therapistId)
+        .orderBy('timestamp', descending: true)
+        .limit(100);
+>>>>>>> c33b9b9 (Add MindTwin prototype)
 
     return DefaultTabController(
       length: 2,
@@ -76,13 +96,21 @@ class _RealTimeAlertsCenterScreenState
         body: TabBarView(
           children: [
             _AlertList(
+<<<<<<< HEAD
               stream: _activeStream!,
+=======
+              query: activeQuery,
+>>>>>>> c33b9b9 (Add MindTwin prototype)
               therapistId: therapistId,
               emptyTitle: 'All Clear',
               emptySubtitle: 'No unacknowledged alerts.',
             ),
             _AlertList(
+<<<<<<< HEAD
               stream: _historyStream!,
+=======
+              query: historyQuery,
+>>>>>>> c33b9b9 (Add MindTwin prototype)
               therapistId: therapistId,
               emptyTitle: 'No Alert History',
               emptySubtitle: 'Alerts for your patients will appear here.',
@@ -95,13 +123,21 @@ class _RealTimeAlertsCenterScreenState
 }
 
 class _AlertList extends StatelessWidget {
+<<<<<<< HEAD
   final Stream<QuerySnapshot<Map<String, dynamic>>> stream;
+=======
+  final Query<Map<String, dynamic>> query;
+>>>>>>> c33b9b9 (Add MindTwin prototype)
   final String therapistId;
   final String emptyTitle;
   final String emptySubtitle;
 
   const _AlertList({
+<<<<<<< HEAD
     required this.stream,
+=======
+    required this.query,
+>>>>>>> c33b9b9 (Add MindTwin prototype)
     required this.therapistId,
     required this.emptyTitle,
     required this.emptySubtitle,
@@ -110,7 +146,11 @@ class _AlertList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+<<<<<<< HEAD
       stream: stream,
+=======
+      stream: query.snapshots(),
+>>>>>>> c33b9b9 (Add MindTwin prototype)
       builder: (context, snapshot) {
         if (snapshot.hasError) {
           return _ErrorState(error: snapshot.error);

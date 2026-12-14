@@ -16,6 +16,7 @@ class NotificationService {
   }
 
   /**
+<<<<<<< HEAD
    * Look up registered FCM tokens for a user. Checks the local device_tokens
    * table first, then the Firestore `fcm_tokens` collection the mobile apps
    * write to, so reminders and alerts reach every registered device.
@@ -48,6 +49,19 @@ class NotificationService {
     }
 
     return [...tokens];
+=======
+   * Look up registered FCM tokens for a user from the device_tokens table.
+   */
+  _getTokensForUser(userId) {
+    try {
+      const db = Database.getInstance().getDB();
+      const rows = db.prepare('SELECT token FROM device_tokens WHERE user_id = ?').all(userId);
+      return rows.map((r) => r.token);
+    } catch (error) {
+      console.warn('Unable to read device_tokens:', error.message);
+      return [];
+    }
+>>>>>>> c33b9b9 (Add MindTwin prototype)
   }
 
   /**
@@ -86,6 +100,7 @@ class NotificationService {
       } catch (error) {
         console.warn('Unable to prune stale device tokens:', error.message);
       }
+<<<<<<< HEAD
 
       // Tokens written by the app live in Firestore; prune those too.
       try {
@@ -99,6 +114,8 @@ class NotificationService {
       } catch (error) {
         console.warn('Unable to prune Firestore fcm_tokens:', error.message);
       }
+=======
+>>>>>>> c33b9b9 (Add MindTwin prototype)
     }
     return { delivered, queued: tokens.length - delivered };
   }
@@ -199,7 +216,11 @@ class NotificationService {
       };
 
       // Send to the therapist's registered device tokens.
+<<<<<<< HEAD
       const tokens = await this._getTokensForUser(therapistId);
+=======
+      const tokens = this._getTokensForUser(therapistId);
+>>>>>>> c33b9b9 (Add MindTwin prototype)
       const result = await this._sendToTokens(tokens, message);
       if (result.delivered > 0) {
         console.log(`[FCM NOTIFICATION SENT] To ${result.delivered} device(s) for therapist ${therapistId}: ${title}`);
@@ -282,7 +303,11 @@ class NotificationService {
     }
 
     try {
+<<<<<<< HEAD
       const tokens = await this._getTokensForUser(recipientUserId);
+=======
+      const tokens = this._getTokensForUser(recipientUserId);
+>>>>>>> c33b9b9 (Add MindTwin prototype)
       if (!tokens.length) {
         console.log(`[CHAT NOTIFICATION QUEUED] No device for ${recipientUserId}`);
         return { queued: true, delivered: false };
@@ -342,7 +367,11 @@ class NotificationService {
       // Send to the patient's registered device tokens.
       const tokens = deviceToken
         ? [deviceToken]
+<<<<<<< HEAD
         : await this._getTokensForUser(patientId);
+=======
+        : this._getTokensForUser(patientId);
+>>>>>>> c33b9b9 (Add MindTwin prototype)
       const result = await this._sendToTokens(tokens, message);
       if (result.delivered > 0) {
         console.log(`[ENGAGEMENT REMINDER] Sent to ${result.delivered} device(s) for patient ${patientId}`);
@@ -405,7 +434,11 @@ class NotificationService {
       };
 
       // Send to the therapist's registered device tokens.
+<<<<<<< HEAD
       const tokens = await this._getTokensForUser(therapistId);
+=======
+      const tokens = this._getTokensForUser(therapistId);
+>>>>>>> c33b9b9 (Add MindTwin prototype)
       const result = await this._sendToTokens(tokens, message);
       if (result.delivered > 0) {
         console.log(`[TREATMENT MILESTONE] ${title} to ${result.delivered} device(s) for therapist ${therapistId}`);

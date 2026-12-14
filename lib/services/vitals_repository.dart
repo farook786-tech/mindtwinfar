@@ -234,4 +234,27 @@ class VitalsRepository {
         .snapshots()
         .map((s) => s.docs.map((d) => VitalReading.fromDoc(d.data())).toList());
   }
+<<<<<<< HEAD
+=======
+
+  /// Newest heart-rate reading for [patientId], whatever wrote it (watch cloud upload,
+  /// phone, Health Connect). Used to show whether live data is actually arriving.
+  ///
+  /// Reuses the same composite index as [watchSince]; the extra rows let it skip
+  /// non-heart-rate documents without needing a second index.
+  Stream<VitalReading?> watchLatestHeartRate(String patientId) {
+    return _vitals
+        .where('patientId', isEqualTo: patientId)
+        .orderBy('measuredAt', descending: true)
+        .limit(12)
+        .snapshots()
+        .map((s) {
+          for (final d in s.docs) {
+            final r = VitalReading.fromDoc(d.data());
+            if (r.type == VitalType.heartRate) return r;
+          }
+          return null;
+        });
+  }
+>>>>>>> c33b9b9 (Add MindTwin prototype)
 }

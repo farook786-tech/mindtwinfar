@@ -15,7 +15,10 @@ const usersRoutes = require('./src/routes/users');
 const clinicalRoutes = require('./src/routes/clinical');
 const realtimeRoutes = require('./src/routes/realtime');
 const chatRoutes = require('./src/routes/chat');
+<<<<<<< HEAD
 const journalRoutes = require('./src/routes/journal');
+=======
+>>>>>>> c33b9b9 (Add MindTwin prototype)
 const TokenBucketMiddleware = require('./src/middleware/TokenBucketMiddleware');
 const { verifyAiProviders } = require('./src/config/aiModels');
 const { startLanDiscovery, lanAddresses } = require('./src/services/LanDiscoveryService');
@@ -47,7 +50,11 @@ const allowedOrigins = (process.env.CORS_ORIGIN || 'http://localhost:3000,http:/
   .map((origin) => origin.trim())
   .filter(Boolean);
 
+<<<<<<< HEAD
 const corsOptions = {
+=======
+app.use(cors({
+>>>>>>> c33b9b9 (Add MindTwin prototype)
   origin: function(origin, callback) {
     // Allow same-origin / non-browser requests and configured origins only.
     if (!origin || allowedOrigins.includes(origin)) {
@@ -59,6 +66,7 @@ const corsOptions = {
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
   credentials: true
+<<<<<<< HEAD
 };
 
 app.use(cors(corsOptions));
@@ -68,6 +76,12 @@ app.options('*', cors(corsOptions));
 // 20 MB: a 5-minute 16 kHz mono WAV voice note is ~9.6 MB before base64.
 app.use(bodyParser.json({ limit: '20mb' }));
 app.use(bodyParser.urlencoded({ limit: '20mb', extended: true }));
+=======
+}));
+app.options('*', cors());
+app.use(bodyParser.json({ limit: '10mb' }));
+app.use(bodyParser.urlencoded({ limit: '10mb', extended: true }));
+>>>>>>> c33b9b9 (Add MindTwin prototype)
 
 // Request logging middleware
 app.use((req, res, next) => {
@@ -113,7 +127,10 @@ app.use('/api/sync', syncRoutes);
 app.use('/api/users', usersRoutes);
 app.use('/api/clinical', clinicalRoutes);
 app.use('/api/chat', chatRoutes);
+<<<<<<< HEAD
 app.use('/api/journal', journalRoutes);
+=======
+>>>>>>> c33b9b9 (Add MindTwin prototype)
 if (mlRoutes) app.use('/api/ml', mlRoutes);
 if (geminiRoutes) app.use('/api/gemini', geminiRoutes);
 app.use('/api/realtime', realtimeRoutes);

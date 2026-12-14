@@ -137,7 +137,14 @@ class _ClinicalStatusCardState extends State<ClinicalStatusCard> {
 
             final user = userSnap.data?.data() ?? const <String, dynamic>{};
             final vitals = user['latestVitals'];
+<<<<<<< HEAD
             final hr = vitals is Map ? vitals['heartRate'] : null;
+=======
+            final settings = user['settings'];
+            // Patient consent: settings.liveHeartRateConsent == false hides heart rate.
+            final hrConsent = !(settings is Map && settings['liveHeartRateConsent'] == false);
+            final hr = hrConsent && vitals is Map ? vitals['heartRate'] : null;
+>>>>>>> c33b9b9 (Add MindTwin prototype)
             final thresholds = user['vitalThresholds'];
             final warnings = [
               ...earlyWarningsFromSnapshot(

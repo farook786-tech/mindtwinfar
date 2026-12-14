@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -25,6 +26,23 @@ import '../../services/voice/vocal_delivery_service.dart';
 /// on demand (the recording is uploaded once, transcribed, and discarded by
 /// the backend) and the patient chooses whether that text is shared with
 /// their therapist. The audio itself is never uploaded or shared.
+=======
+import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb, debugPrint;
+import 'package:record/record.dart';
+import 'package:audioplayers/audioplayers.dart';
+import 'package:uuid/uuid.dart';
+import 'package:path_provider/path_provider.dart';
+import 'dart:io';
+import 'dart:async';
+import '../../core/theme/app_theme.dart';
+import '../../core/widgets/app_card.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+import '../../services/auth_service.dart';
+import '../../services/database_service.dart';
+
+>>>>>>> c33b9b9 (Add MindTwin prototype)
 class VoiceJournalScreen extends StatefulWidget {
   const VoiceJournalScreen({super.key});
 
@@ -33,23 +51,33 @@ class VoiceJournalScreen extends StatefulWidget {
 }
 
 class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
+<<<<<<< HEAD
   static const int _maxRecordingSeconds = 5 * 60;
 
+=======
+>>>>>>> c33b9b9 (Add MindTwin prototype)
   late final AudioRecorder _recorder;
   late final AudioPlayer _audioPlayer;
   late final DatabaseService _dbService;
   late final AuthService _authService;
+<<<<<<< HEAD
   late final JournalTranscriptionService _transcriptionService;
   late final VocalDeliveryService _vocalService;
 
   StreamSubscription<void>? _playerCompleteSub;
 
+=======
+  
+>>>>>>> c33b9b9 (Add MindTwin prototype)
   bool _isRecording = false;
   int _recordingDuration = 0;
   List<Map<String, dynamic>> _journals = [];
   String? _playingId;
   bool _isPlaying = false;
+<<<<<<< HEAD
   String? _busyJournalId;
+=======
+>>>>>>> c33b9b9 (Add MindTwin prototype)
   Timer? _recordingTimer;
 
   @override
@@ -59,6 +87,7 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
     _audioPlayer = AudioPlayer();
     _dbService = DatabaseService();
     _authService = AuthService();
+<<<<<<< HEAD
     _transcriptionService = JournalTranscriptionService();
     _vocalService = VocalDeliveryService();
     _playerCompleteSub = _audioPlayer.onPlayerComplete.listen((_) {
@@ -112,11 +141,64 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
     } catch (e) {
       debugPrint('Recording error: $e');
       _snack('Error starting recording: $e');
+=======
+    _loadJournals();
+  }
+
+  Future<void> _startRecording() async {
+    if (kIsWeb) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Voice journaling is not available on web')),
+      );
+      return;
+    }
+    try {
+      if (await _recorder.hasPermission()) {
+        final dir = await getApplicationDocumentsDirectory();
+        
+        // Create directory if it doesn't exist
+        final journalDir = Directory('${dir.path}/voice_journals');
+        if (!await journalDir.exists()) {
+          await journalDir.create(recursive: true);
+        }
+        
+        final timestamp = DateTime.now().millisecondsSinceEpoch;
+        final path = '${journalDir.path}/journal_$timestamp.m4a';
+        
+        // Fixed RecordConfig for record v6.2.0
+        await _recorder.start(
+          const RecordConfig(encoder: AudioEncoder.aacLc, bitRate: 128000, sampleRate: 44100),
+          path: path,
+        );
+        
+        setState(() {
+          _isRecording = true;
+          _recordingDuration = 0;
+        });
+        
+        _startTimer();
+      } else {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Microphone permission denied')),
+        );
+      }
+    } catch (e) {
+      debugPrint('Recording error: $e');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error starting recording: $e')),
+      );
+>>>>>>> c33b9b9 (Add MindTwin prototype)
     }
   }
 
   Future<void> _stopRecording() async {
+<<<<<<< HEAD
     if (!_isRecording) return;
+=======
+>>>>>>> c33b9b9 (Add MindTwin prototype)
     String? path;
     try {
       path = await _recorder.stop();
@@ -127,6 +209,7 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
     if (mounted) setState(() => _isRecording = false);
     if (path == null) return;
 
+<<<<<<< HEAD
     final duration = _recordingDuration;
     if (duration < 1) {
       await _deleteFileQuietly(path);
@@ -171,6 +254,24 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
     final text = draft.text.trim();
     final localId = const Uuid().v4();
     final tone = draft.tone;
+=======
+    final userId = _authService.currentUserId;
+    if (userId == null) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please sign in again to save your journal.')),
+      );
+      return;
+    }
+
+    final duration = _recordingDuration;
+    final localId = const Uuid().v4();
+    // There is no on-device speech-to-text yet, so the patient may add a
+    // short written note; we never invent a transcript.
+    final entry = await _askForNote();
+    final note = entry?.note.trim() ?? '';
+    final share = entry?.share ?? false;
+>>>>>>> c33b9b9 (Add MindTwin prototype)
 
     var savedLocally = false;
     try {
@@ -178,6 +279,7 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
         id: localId,
         patientId: userId,
         filePath: path,
+<<<<<<< HEAD
         transcription: text,
         duration: duration,
         date: DateTime.now().toIso8601String(),
@@ -193,6 +295,12 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
         toneMixed: tone?.mixed ?? false,
         vocalDelivery:
             draft.vocal == null ? null : jsonEncode(draft.vocal!.toJson()),
+=======
+        transcription: note,
+        duration: duration,
+        date: DateTime.now().toIso8601String(),
+        sentimentScore: 0.0,
+>>>>>>> c33b9b9 (Add MindTwin prototype)
       );
       savedLocally = true;
     } catch (e) {
@@ -200,6 +308,7 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
     }
 
     String? cloudStatus;
+<<<<<<< HEAD
     if (draft.share) {
       cloudStatus = await _saveToFirestore(
         patientId: userId,
@@ -212,27 +321,46 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
       if (savedLocally && cloudStatus.startsWith('Shared')) {
         await _dbService.markVoiceJournalShared(localId);
       }
+=======
+    if (share) {
+      cloudStatus = await _saveToFirestore(
+        patientId: userId,
+        localId: localId,
+        note: note,
+        durationSeconds: duration,
+      );
+>>>>>>> c33b9b9 (Add MindTwin prototype)
     }
 
     await _loadJournals();
     if (!mounted) return;
+<<<<<<< HEAD
 
     final parts = <String>[
       savedLocally
           ? 'Voice journal saved on this device.'
           : 'Could not save the recording on this device.',
+=======
+    final parts = <String>[
+      savedLocally ? 'Voice journal saved on this device.' : 'Could not save the recording on this device.',
+>>>>>>> c33b9b9 (Add MindTwin prototype)
       if (cloudStatus != null) cloudStatus,
     ];
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(parts.join(' ')),
+<<<<<<< HEAD
         backgroundColor:
             savedLocally ? const Color(0xFF22c55e) : AppTheme.riskRed,
+=======
+        backgroundColor: savedLocally ? const Color(0xFF22c55e) : AppTheme.riskRed,
+>>>>>>> c33b9b9 (Add MindTwin prototype)
         duration: const Duration(seconds: 5),
       ),
     );
   }
 
+<<<<<<< HEAD
   /// Writes the transcript (never the audio) to `journal_entries`.
   Future<String> _saveToFirestore({
     required String patientId,
@@ -292,10 +420,38 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
         });
         await write.timeout(const Duration(seconds: 8));
       }
+=======
+  /// Writes journal metadata + note to `journal_entries` so the therapist
+  /// sees it in real time. Audio stays on the device (upload is a separate,
+  /// not-yet-implemented feature). Returns a user-facing status string.
+  Future<String> _saveToFirestore({
+    required String patientId,
+    required String localId,
+    required String note,
+    required int durationSeconds,
+  }) async {
+    final therapistId = await _authService.loadTherapistId();
+    final ref = FirebaseFirestore.instance.collection('journal_entries').doc(localId);
+    final write = ref.set({
+      'patientId': patientId,
+      'therapistId': therapistId,
+      'source': 'voice_journal',
+      'text': note,
+      'transcript': null, // no speech-to-text yet
+      'durationSeconds': durationSeconds,
+      'hasAudio': true,
+      'audioUploaded': false,
+      'createdAt': FieldValue.serverTimestamp(),
+      'clientCreatedAt': Timestamp.now(),
+    });
+    try {
+      await write.timeout(const Duration(seconds: 8));
+>>>>>>> c33b9b9 (Add MindTwin prototype)
       return therapistId == null
           ? 'You are not linked to a therapist, so nobody else can see it.'
           : 'Shared with your therapist.';
     } on TimeoutException {
+<<<<<<< HEAD
       unawaited(ref.set({
         'patientId': patientId,
         'therapistId': therapistId,
@@ -306,6 +462,9 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
         ...createFields,
       }).catchError(
           (Object e) => debugPrint('Queued journal sync failed: $e')));
+=======
+      unawaited(write.catchError((Object e) => debugPrint('Queued journal sync failed: $e')));
+>>>>>>> c33b9b9 (Add MindTwin prototype)
       return 'It will be shared with your therapist when you are back online.';
     } catch (e) {
       debugPrint('journal_entries write failed: $e');
@@ -313,21 +472,77 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
     }
   }
 
+<<<<<<< HEAD
   // ------------------------------------------------------------ saved entries
+=======
+  Future<_JournalNote?> _askForNote() async {
+    if (!mounted) return null;
+    final controller = TextEditingController();
+    var share = true;
+    final result = await showDialog<_JournalNote>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          backgroundColor: AppTheme.cardDark,
+          title: const Text('Add a note (optional)'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: controller,
+                maxLines: 4,
+                maxLength: 2000,
+                decoration: const InputDecoration(
+                  hintText: 'What was this recording about?',
+                ),
+              ),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: share,
+                onChanged: (v) => setDialogState(() => share = v ?? false),
+                title: const Text('Share the note with my therapist'),
+                subtitle: const Text('The audio itself stays on this phone.'),
+              ),
+            ],
+          ),
+          actions: [
+            ElevatedButton(
+              onPressed: () => Navigator.of(dialogContext).pop(_JournalNote(controller.text, share)),
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+    // Controller is not disposed here: the dialog's exit animation may still
+    // reference it; it is garbage-collected with the closure.
+    return result;
+  }
+>>>>>>> c33b9b9 (Add MindTwin prototype)
 
   Future<void> _loadJournals() async {
     if (kIsWeb) return;
     try {
       final userId = _authService.currentUserId;
+<<<<<<< HEAD
       if (userId == null) return;
       final journals = await _dbService.getVoiceJournals(userId);
       if (!mounted) return;
       setState(() => _journals = journals);
+=======
+      if (userId != null) {
+        final journals = await _dbService.getVoiceJournals(userId);
+        if (!mounted) return;
+        setState(() => _journals = journals);
+      }
+>>>>>>> c33b9b9 (Add MindTwin prototype)
     } catch (e) {
       debugPrint('Error loading journals: $e');
     }
   }
 
+<<<<<<< HEAD
   Future<void> _transcribeEntry(Map<String, dynamic> journal) async {
     final id = journal['id'] as String?;
     final path = journal['filePath'] as String?;
@@ -701,6 +916,13 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
       setState(() => _recordingDuration++);
       if (_recordingDuration >= _maxRecordingSeconds) {
         unawaited(_stopRecording());
+=======
+  void _startTimer() {
+    _recordingTimer?.cancel();
+    _recordingTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (_isRecording && mounted) {
+        setState(() => _recordingDuration++);
+>>>>>>> c33b9b9 (Add MindTwin prototype)
       }
     });
   }
@@ -710,6 +932,7 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
     _recordingTimer = null;
   }
 
+<<<<<<< HEAD
   void _snack(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -719,6 +942,8 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
 
   // -------------------------------------------------------------------- build
 
+=======
+>>>>>>> c33b9b9 (Add MindTwin prototype)
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -732,6 +957,10 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+<<<<<<< HEAD
+=======
+            // Header
+>>>>>>> c33b9b9 (Add MindTwin prototype)
             Center(
               child: Column(
                 children: [
@@ -742,7 +971,11 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
                   ),
                   const SizedBox(height: 8),
                   Text(
+<<<<<<< HEAD
                     'Speak freely. We can turn it into text you can keep, edit or share.',
+=======
+                    'Share your thoughts and feelings',
+>>>>>>> c33b9b9 (Add MindTwin prototype)
                     style: TextStyle(
                       color: AppColors.ink.withValues(alpha: 0.6),
                       fontSize: 14,
@@ -752,10 +985,20 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
                 ],
               ),
             ),
+<<<<<<< HEAD
             const SizedBox(height: 36),
             Center(
               child: Column(
                 children: [
+=======
+            const SizedBox(height: 40),
+
+            // Recording Interface
+            Center(
+              child: Column(
+                children: [
+                  // Record/Stop Button
+>>>>>>> c33b9b9 (Add MindTwin prototype)
                   GestureDetector(
                     onTap: _isRecording ? _stopRecording : _startRecording,
                     child: AnimatedContainer(
@@ -766,6 +1009,7 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
                         shape: BoxShape.circle,
                         gradient: RadialGradient(
                           colors: [
+<<<<<<< HEAD
                             (_isRecording
                                     ? AppTheme.riskRed
                                     : AppTheme.primaryIndigo)
@@ -773,6 +1017,11 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
                             (_isRecording
                                     ? AppTheme.riskRed
                                     : AppTheme.primaryIndigo)
+=======
+                            (_isRecording ? AppTheme.riskRed : AppTheme.primaryIndigo)
+                                .withValues(alpha: 0.8),
+                            (_isRecording ? AppTheme.riskRed : AppTheme.primaryIndigo)
+>>>>>>> c33b9b9 (Add MindTwin prototype)
                                 .withValues(alpha: 0.3),
                           ],
                         ),
@@ -795,9 +1044,17 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
                     ),
                   ),
                   const SizedBox(height: 24),
+<<<<<<< HEAD
                   if (_isRecording)
                     Text(
                       _formatDuration(_recordingDuration),
+=======
+
+                  // Timer
+                  if (_isRecording)
+                    Text(
+                      '${(_recordingDuration ~/ 60).toString().padLeft(2, '0')}:${(_recordingDuration % 60).toString().padLeft(2, '0')}',
+>>>>>>> c33b9b9 (Add MindTwin prototype)
                       style: TextStyle(
                         fontSize: 28,
                         fontWeight: FontWeight.bold,
@@ -808,6 +1065,7 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
                   else
                     Text(
                       'Tap to record',
+<<<<<<< HEAD
                       style: TextStyle(fontSize: 16, color: AppColors.ink60),
                     ),
                   const SizedBox(height: 6),
@@ -837,12 +1095,86 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
               const SizedBox(height: 16),
               ..._journals.take(20).map(_buildEntryCard),
             ],
+=======
+                      style: TextStyle(
+                        fontSize: 16,
+                        color: AppColors.ink60,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 40),
+
+            // Recent Entries
+            if (_journals.isNotEmpty)
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Recent Entries',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 16),
+                  ..._journals.take(5).map((journal) => AppCard(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Row(
+                              children: [
+                                GestureDetector(
+                                  onTap: () => _playJournal(journal['filePath'] ?? '', journal['id']),
+                                  child: Icon(
+                                    _playingId == journal['id'] && _isPlaying ? Icons.pause_circle : Icons.play_circle,
+                                    color: AppTheme.primaryIndigo,
+                                    size: 28,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Icon(Icons.mic, color: AppTheme.primaryIndigo, size: 20),
+                              ],
+                            ),
+                            Text(
+                              journal['date']?.toString().split('T')[0] ?? 'Unknown',
+                              style: TextStyle(
+                                color: AppColors.ink.withValues(alpha: 0.6),
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          journal['transcription'] ?? 'Voice journal entry',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: AppColors.ink70, fontSize: 13),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          '⏱️ ${journal['duration'] ?? 0}s',
+                          style: TextStyle(
+                            color: AppColors.ink.withValues(alpha: 0.5),
+                            fontSize: 11,
+                          ),
+                        ),
+                      ],
+                    ),
+                  )),
+                ],
+              ),
+>>>>>>> c33b9b9 (Add MindTwin prototype)
           ],
         ),
       ),
     );
   }
 
+<<<<<<< HEAD
   Widget _buildEntryCard(Map<String, dynamic> journal) {
     final id = journal['id'] as String? ?? '';
     final transcript = (journal['transcription'] as String? ?? '').trim();
@@ -998,11 +1330,17 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
   void dispose() {
     _stopTimer();
     _playerCompleteSub?.cancel();
+=======
+  @override
+  void dispose() {
+    _stopTimer();
+>>>>>>> c33b9b9 (Add MindTwin prototype)
     _recorder.dispose();
     _audioPlayer.dispose();
     super.dispose();
   }
 
+<<<<<<< HEAD
   static String _formatDuration(int seconds) {
     final m = (seconds ~/ 60).toString().padLeft(2, '0');
     final s = (seconds % 60).toString().padLeft(2, '0');
@@ -1750,4 +2088,62 @@ class _Chip extends StatelessWidget {
       ),
     );
   }
+=======
+  Future<void> _playJournal(String filePath, String journalId) async {
+    if (kIsWeb) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Playback is not available on web')),
+      );
+      return;
+    }
+    try {
+      if (_playingId == journalId && _isPlaying) {
+        // Stop playing
+        await _audioPlayer.stop();
+        if (!mounted) return;
+        setState(() {
+          _isPlaying = false;
+          _playingId = null;
+        });
+      } else {
+        // Play the file
+        if (filePath.isNotEmpty && File(filePath).existsSync()) {
+          await _audioPlayer.play(DeviceFileSource(filePath));
+          if (!mounted) return;
+          setState(() {
+            _isPlaying = true;
+            _playingId = journalId;
+          });
+          
+          _audioPlayer.onPlayerComplete.listen((_) {
+            if (mounted) {
+              setState(() {
+                _isPlaying = false;
+                _playingId = null;
+              });
+            }
+          });
+        } else {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Audio file not found')),
+          );
+        }
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error playing audio: $e')),
+      );
+    }
+  }
+}
+
+
+class _JournalNote {
+  final String note;
+  final bool share;
+  const _JournalNote(this.note, this.share);
+>>>>>>> c33b9b9 (Add MindTwin prototype)
 }

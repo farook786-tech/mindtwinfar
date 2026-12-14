@@ -38,13 +38,18 @@ class DatabaseService {
 
     return await openDatabase(
       dbFile,
+<<<<<<< HEAD
       version: 8,
+=======
+      version: 5,
+>>>>>>> c33b9b9 (Add MindTwin prototype)
       onCreate: _createTables,
       onUpgrade: _onUpgrade,
     );
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+<<<<<<< HEAD
     if (oldVersion < 8) {
       // On-device vocal-delivery readout (calm / animated / tense / low) and
       // recording-quality coaching. Strictly local: never uploaded or shared.
@@ -96,6 +101,8 @@ class DatabaseService {
           .execute('ALTER TABLE voice_journals ADD COLUMN sharedAt TEXT')
           .catchError((_) {});
     }
+=======
+>>>>>>> c33b9b9 (Add MindTwin prototype)
     if (oldVersion < 5) {
       await db.execute('''
         CREATE TABLE IF NOT EXISTS pending_assessments (
@@ -121,6 +128,7 @@ class DatabaseService {
         )
       ''');
 
+<<<<<<< HEAD
       await db
           .execute('ALTER TABLE crisis_alerts ADD COLUMN patientName TEXT')
           .catchError((_) {});
@@ -142,6 +150,16 @@ class DatabaseService {
           .catchError((_) {});
     }
 
+=======
+      await db.execute('ALTER TABLE crisis_alerts ADD COLUMN patientName TEXT').catchError((_) {});
+      await db.execute('ALTER TABLE crisis_alerts ADD COLUMN location TEXT').catchError((_) {});
+      await db.execute('ALTER TABLE crisis_alerts ADD COLUMN acknowledged INTEGER DEFAULT 0').catchError((_) {});
+      await db.execute('ALTER TABLE crisis_alerts ADD COLUMN acknowledgedAt TEXT').catchError((_) {});
+      await db.execute('ALTER TABLE crisis_alerts ADD COLUMN acknowledgedBy TEXT').catchError((_) {});
+      await db.execute('ALTER TABLE crisis_alerts ADD COLUMN notes TEXT').catchError((_) {});
+    }
+    
+>>>>>>> c33b9b9 (Add MindTwin prototype)
     if (oldVersion < 3) {
       // Add appointments table
       await db.execute('''
@@ -162,7 +180,11 @@ class DatabaseService {
           completedAt TEXT
         )
       ''');
+<<<<<<< HEAD
 
+=======
+      
+>>>>>>> c33b9b9 (Add MindTwin prototype)
       // Add session_notes table
       await db.execute('''
         CREATE TABLE IF NOT EXISTS session_notes (
@@ -193,7 +215,11 @@ class DatabaseService {
           isLocked INTEGER
         )
       ''');
+<<<<<<< HEAD
 
+=======
+      
+>>>>>>> c33b9b9 (Add MindTwin prototype)
       // Add treatment_plans table
       await db.execute('''
         CREATE TABLE IF NOT EXISTS treatment_plans (
@@ -226,6 +252,7 @@ class DatabaseService {
 
     if (oldVersion < 4) {
       // Add read-receipt columns to existing message tables.
+<<<<<<< HEAD
       await db
           .execute(
             'ALTER TABLE messages ADD COLUMN is_read INTEGER DEFAULT 0',
@@ -236,6 +263,14 @@ class DatabaseService {
             'ALTER TABLE messages ADD COLUMN read_at TEXT',
           )
           .catchError((_) {});
+=======
+      await db.execute(
+        'ALTER TABLE messages ADD COLUMN is_read INTEGER DEFAULT 0',
+      ).catchError((_) {});
+      await db.execute(
+        'ALTER TABLE messages ADD COLUMN read_at TEXT',
+      ).catchError((_) {});
+>>>>>>> c33b9b9 (Add MindTwin prototype)
     }
   }
 
@@ -277,6 +312,7 @@ class DatabaseService {
         duration INTEGER,
         date TEXT,
         sentimentScore REAL,
+<<<<<<< HEAD
         language TEXT,
         crisisRisk TEXT,
         shared INTEGER DEFAULT 0,
@@ -289,6 +325,8 @@ class DatabaseService {
         toneMixed INTEGER DEFAULT 0,
         toneUpdatedAt TEXT,
         vocalDelivery TEXT,
+=======
+>>>>>>> c33b9b9 (Add MindTwin prototype)
         FOREIGN KEY (patientId) REFERENCES patients(id)
       )
     ''');
@@ -350,7 +388,11 @@ class DatabaseService {
         consentDate TEXT
       )
     ''');
+<<<<<<< HEAD
 
+=======
+    
+>>>>>>> c33b9b9 (Add MindTwin prototype)
     // Appointments table
     await db.execute('''
       CREATE TABLE appointments (
@@ -371,7 +413,11 @@ class DatabaseService {
         FOREIGN KEY (patientId) REFERENCES patients(id)
       )
     ''');
+<<<<<<< HEAD
 
+=======
+    
+>>>>>>> c33b9b9 (Add MindTwin prototype)
     // Session notes table
     await db.execute('''
       CREATE TABLE session_notes (
@@ -403,7 +449,11 @@ class DatabaseService {
         FOREIGN KEY (patientId) REFERENCES patients(id)
       )
     ''');
+<<<<<<< HEAD
 
+=======
+    
+>>>>>>> c33b9b9 (Add MindTwin prototype)
     // Treatment plans table
     await db.execute('''
       CREATE TABLE treatment_plans (
@@ -551,6 +601,7 @@ class DatabaseService {
   Future<void> deletePatient(String patientId) async {
     final db = await database;
     await db.delete('patients', where: 'id = ?', whereArgs: [patientId]);
+<<<<<<< HEAD
     await db
         .delete('daily_logs', where: 'patientId = ?', whereArgs: [patientId]);
     await db.delete('voice_journals',
@@ -562,6 +613,13 @@ class DatabaseService {
     await db.delete('messages',
         where: 'senderId = ? OR receiverId = ?',
         whereArgs: [patientId, patientId]);
+=======
+    await db.delete('daily_logs', where: 'patientId = ?', whereArgs: [patientId]);
+    await db.delete('voice_journals', where: 'patientId = ?', whereArgs: [patientId]);
+    await db.delete('crisis_alerts', where: 'patientId = ?', whereArgs: [patientId]);
+    await db.delete('interventions', where: 'patientId = ?', whereArgs: [patientId]);
+    await db.delete('messages', where: 'senderId = ? OR receiverId = ?', whereArgs: [patientId, patientId]);
+>>>>>>> c33b9b9 (Add MindTwin prototype)
   }
 
   // ===== DAILY LOG OPERATIONS =====
@@ -616,6 +674,7 @@ class DatabaseService {
     required int duration,
     required String date,
     required double sentimentScore,
+<<<<<<< HEAD
     String? language,
     String? crisisRisk,
     bool shared = false,
@@ -626,6 +685,8 @@ class DatabaseService {
     String? toneSource,
     bool toneMixed = false,
     String? vocalDelivery,
+=======
+>>>>>>> c33b9b9 (Add MindTwin prototype)
   }) async {
     final db = await database;
     await db.insert(
@@ -638,6 +699,7 @@ class DatabaseService {
         'duration': duration,
         'date': date,
         'sentimentScore': sentimentScore,
+<<<<<<< HEAD
         'language': language,
         'crisisRisk': crisisRisk,
         'shared': shared ? 1 : 0,
@@ -651,10 +713,13 @@ class DatabaseService {
         'toneUpdatedAt':
             emotion == null ? null : DateTime.now().toIso8601String(),
         'vocalDelivery': vocalDelivery,
+=======
+>>>>>>> c33b9b9 (Add MindTwin prototype)
       },
     );
   }
 
+<<<<<<< HEAD
   /// Stores (or clears) the on-device vocal-delivery readout for a recording.
   /// This data never leaves the phone.
   Future<void> updateVoiceJournalVocalDelivery(
@@ -722,6 +787,8 @@ class DatabaseService {
     await db.delete('voice_journals', where: 'id = ?', whereArgs: [id]);
   }
 
+=======
+>>>>>>> c33b9b9 (Add MindTwin prototype)
   Future<List<Map<String, dynamic>>> getVoiceJournals(String patientId) async {
     final db = await database;
     return await db.query(
@@ -786,8 +853,12 @@ class DatabaseService {
       'crisis_alerts',
       {
         'status': status,
+<<<<<<< HEAD
         'acknowledged':
             status == 'resolved' || status == 'acknowledged' ? 1 : 0,
+=======
+        'acknowledged': status == 'resolved' || status == 'acknowledged' ? 1 : 0,
+>>>>>>> c33b9b9 (Add MindTwin prototype)
         'acknowledgedAt': DateTime.now().toIso8601String(),
         'acknowledgedBy': acknowledgedBy,
         'notes': notes,
@@ -852,11 +923,15 @@ class DatabaseService {
     final db = await database;
     await db.update(
       'messages',
+<<<<<<< HEAD
       {
         'status': 'read',
         'is_read': 1,
         'read_at': DateTime.now().toIso8601String()
       },
+=======
+      {'status': 'read', 'is_read': 1, 'read_at': DateTime.now().toIso8601String()},
+>>>>>>> c33b9b9 (Add MindTwin prototype)
       where: 'receiverId = ? AND senderId = ?',
       whereArgs: [userId, otherUserId],
     );
@@ -950,19 +1025,29 @@ class DatabaseService {
   Future<void> deleteUserData(String userId) async {
     final db = await database;
     await db.delete('daily_logs', where: 'patientId = ?', whereArgs: [userId]);
+<<<<<<< HEAD
     await db
         .delete('voice_journals', where: 'patientId = ?', whereArgs: [userId]);
     await db
         .delete('crisis_alerts', where: 'patientId = ?', whereArgs: [userId]);
     await db
         .delete('interventions', where: 'patientId = ?', whereArgs: [userId]);
+=======
+    await db.delete('voice_journals', where: 'patientId = ?', whereArgs: [userId]);
+    await db.delete('crisis_alerts', where: 'patientId = ?', whereArgs: [userId]);
+    await db.delete('interventions', where: 'patientId = ?', whereArgs: [userId]);
+>>>>>>> c33b9b9 (Add MindTwin prototype)
     await db.delete(
       'messages',
       where: 'senderId = ? OR receiverId = ?',
       whereArgs: [userId, userId],
     );
+<<<<<<< HEAD
     await db
         .delete('privacy_settings', where: 'userId = ?', whereArgs: [userId]);
+=======
+    await db.delete('privacy_settings', where: 'userId = ?', whereArgs: [userId]);
+>>>>>>> c33b9b9 (Add MindTwin prototype)
     await db.delete('patients', where: 'id = ?', whereArgs: [userId]);
   }
 
@@ -982,8 +1067,12 @@ class DatabaseService {
     );
   }
 
+<<<<<<< HEAD
   Future<List<Appointment>> getAppointments(String userId,
       {bool isTherapist = false}) async {
+=======
+  Future<List<Appointment>> getAppointments(String userId, {bool isTherapist = false}) async {
+>>>>>>> c33b9b9 (Add MindTwin prototype)
     final db = await database;
     final maps = await db.query(
       'appointments',
@@ -994,13 +1083,21 @@ class DatabaseService {
     return maps.map((map) => Appointment.fromMap(map)).toList();
   }
 
+<<<<<<< HEAD
   Future<List<Appointment>> getUpcomingAppointments(String userId,
       {bool isTherapist = false}) async {
+=======
+  Future<List<Appointment>> getUpcomingAppointments(String userId, {bool isTherapist = false}) async {
+>>>>>>> c33b9b9 (Add MindTwin prototype)
     final db = await database;
     final now = DateTime.now().toIso8601String();
     final maps = await db.query(
       'appointments',
+<<<<<<< HEAD
       where: isTherapist
+=======
+      where: isTherapist 
+>>>>>>> c33b9b9 (Add MindTwin prototype)
           ? 'therapistId = ? AND scheduledAt >= ? AND status = ?'
           : 'patientId = ? AND scheduledAt >= ? AND status = ?',
       whereArgs: [userId, now, 'scheduled'],
@@ -1021,8 +1118,12 @@ class DatabaseService {
 
   Future<void> deleteAppointment(String appointmentId) async {
     final db = await database;
+<<<<<<< HEAD
     await db
         .delete('appointments', where: 'id = ?', whereArgs: [appointmentId]);
+=======
+    await db.delete('appointments', where: 'id = ?', whereArgs: [appointmentId]);
+>>>>>>> c33b9b9 (Add MindTwin prototype)
   }
 
   // ===== SESSION NOTE OPERATIONS =====
