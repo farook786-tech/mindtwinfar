@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -163,18 +162,17 @@ class VocalDeliveryModel {
   static double _exp(double value) => math.exp(value);
 }
 
-/// Top-level isolate entry point. Reads and decodes the WAV, extracts the
-/// acoustic vector, and returns plain sendable data.
-Map<String, dynamic> analyseVocalFileInIsolate(String path) {
+/// Top-level isolate entry point. Decodes the WAV bytes, extracts the acoustic
+/// vector, and returns plain sendable data. This is platform-agnostic: on
+/// mobile it runs in a background isolate via [compute], and on the web
+/// [compute] executes it on the main thread (browsers have no isolates), so the
+/// same on-device model works in both places without `dart:io`.
+Map<String, dynamic> analyseVocalBytesInIsolate(Uint8List bytes) {
   try {
-    final file = File(path);
-    if (!file.existsSync()) {
-      return {'ok': false, 'error': 'missing'};
-    }
-    if (file.lengthSync() > 64 * 1024 * 1024) {
+    if (bytes.length > 64 * 1024 * 1024) {
       return {'ok': false, 'error': 'too_large'};
     }
-    final audio = WavDecoder.decode(file.readAsBytesSync());
+    final audio = WavDecoder.decode(bytes);
     final analysis = VocalFeatureExtractor.extract(audio.samples);
     return {
       'ok': true,
@@ -232,11 +230,13 @@ class VocalDeliveryService {
     }
   }
 
-  /// Analyse a saved recording. Runs decoding/feature extraction in a
-  /// background isolate; audio never leaves the device and nothing is stored.
-  Future<VocalDeliveryResult> analyseFile(String path) async {
-    if (!path.toLowerCase().endsWith('.wav')) {
-      return VocalDeliveryResult.unavailable('unsupported_format');
+  /// Analyse WAV bytes that are already in memory (a native recording file
+  /// read locally, or a browser recording). Runs decoding/feature extraction
+  /// off the UI isolate on mobile; audio never leaves the device and nothing is
+  /// stored. Works identically on mobile and web.
+  Future<VocalDeliveryResult> analyseBytes(Uint8List bytes) async {
+    if (bytes.isEmpty) {
+      return VocalDeliveryResult.unavailable('unreadable');
     }
     final model = await loadModel();
     if (model == null) {
@@ -245,9 +245,9 @@ class VocalDeliveryService {
 
     Map<String, dynamic>? raw;
     try {
-      raw = await compute(analyseVocalFileInIsolate, path);
+      raw = await compute(analyseVocalBytesInIsolate, bytes);
     } catch (error) {
-      debugPrint('Vocal delivery isolate failed: $error');
+      debugPrint('Vocal delivery analysis failed: $error');
     }
     if (raw == null || raw['ok'] != true) {
       return VocalDeliveryResult.unavailable(
@@ -274,7 +274,7 @@ class VocalDeliveryService {
     return infer(analysis, model);
   }
 
-  /// Pure inference used by [analyseFile] and by tests. Never throws for a
+  /// Pure inference used by [analyseBytes] and by tests. Never throws for a
   /// valid model + feature vector; degrades to an "unavailable" result.
   static VocalDeliveryResult infer(
     VocalAnalysis analysis,

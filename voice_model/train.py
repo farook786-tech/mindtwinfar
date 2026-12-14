@@ -6,9 +6,10 @@
 
 Output: ``assets/models/vocal_delivery_model.json``
 
-The model is deliberately tiny — a multinomial logistic regression over 49
-hand-built acoustic statistics. It is applied on the phone after the app
-extracts those statistics locally; no audio and no features leave the device.
+The model is deliberately tiny — a regularised logistic regression over 81
+hand-built acoustic statistics (means/std of frame features plus clip-level
+dynamics). It is applied on the phone after the app extracts those statistics
+locally; no audio and no features leave the device.
 
 Labels describe *delivery*, not diagnosis:
 
@@ -38,6 +39,7 @@ from sklearn.metrics import (
     confusion_matrix,
     f1_score,
 )
+from sklearn.model_selection import GroupKFold
 from sklearn.preprocessing import StandardScaler
 
 import features
@@ -48,8 +50,9 @@ ROOT = os.path.dirname(BASE)
 DEFAULT_DATA = os.path.join(BASE, "data")
 OUT_PATH = os.path.join(ROOT, "assets", "models", "vocal_delivery_model.json")
 
-MODEL_VERSION = "vocal-delivery-v1.0.0"
+MODEL_VERSION = "vocal-delivery-v1.1.0"
 CLASSES = ["calm", "animated", "tense", "low"]
+CV_FOLDS = 6
 
 # RAVDESS emotion code -> delivery label.
 RAVDESS_LABELS = {
@@ -116,11 +119,46 @@ def to_matrix(rows):
     return x, y, actors
 
 
+def new_model(args):
+    """Regularised linear classifier.
+
+    L1 (liblinear, one-vs-rest) won on grouped cross-validation: it discards
+    noisy features and generalises across speakers better than the previous
+    unregularised multinomial fit. The app still turns the linear scores into a
+    normalised confidence with a softmax, and argmax is unchanged, so the
+    shipped inference stays a few multiplications.
+    """
+    return LogisticRegression(
+        C=args.c,
+        penalty=args.penalty,
+        solver=args.solver,
+        class_weight="balanced",
+        max_iter=3000,
+    )
+
+
+def grouped_cv(x, y, actors, args):
+    """Speaker-independent cross-validation over every actor."""
+    accuracies, macros = [], []
+    for train_idx, test_idx in GroupKFold(n_splits=CV_FOLDS).split(
+        x, y, groups=actors
+    ):
+        scaler = StandardScaler().fit(x[train_idx])
+        model = new_model(args)
+        model.fit(scaler.transform(x[train_idx]), y[train_idx])
+        predicted = model.predict(scaler.transform(x[test_idx]))
+        accuracies.append(float(accuracy_score(y[test_idx], predicted)))
+        macros.append(float(f1_score(y[test_idx], predicted, average="macro")))
+    return accuracies, macros
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--data-dir", default=DEFAULT_DATA)
     parser.add_argument("--out", default=OUT_PATH)
-    parser.add_argument("--c", type=float, default=1.0)
+    parser.add_argument("--c", type=float, default=0.3)
+    parser.add_argument("--penalty", default="l1")
+    parser.add_argument("--solver", default="liblinear")
     args = parser.parse_args()
 
     rows = load_dataset(args.data_dir)
@@ -132,14 +170,13 @@ def main() -> None:
     xt = scaler.transform(x[train_mask])
     xv = scaler.transform(x[test_mask])
 
-    model = LogisticRegression(
-        C=args.c,
-        class_weight="balanced",
-        max_iter=3000,
-        solver="lbfgs",
-    )
+    model = new_model(args)
     model.fit(xt, y[train_mask])
     predicted = model.predict(xv)
+
+    cv_accuracies, cv_macros = grouped_cv(x, y, actors, args)
+    cv_accuracy = float(np.mean(cv_accuracies))
+    cv_macro = float(np.mean(cv_macros))
 
     accuracy = float(accuracy_score(y[test_mask], predicted))
     macro_f1 = float(f1_score(y[test_mask], predicted, average="macro"))
@@ -155,26 +192,35 @@ def main() -> None:
     print(f"  macro F1   {macro_f1:.4f}")
     print(f"  weighted   {weighted_f1:.4f}")
     print(f"  confusion  {labels} -> {matrix}")
+    print(f"\n{sorted(TEST_ACTORS)} held-out actors + {CV_FOLDS}-fold grouped CV:")
+    print(f"  cv accuracy {cv_accuracy:.4f} (+/- {np.std(cv_accuracies):.4f})")
+    print(f"  cv macro F1 {cv_macro:.4f} (+/- {np.std(cv_macros):.4f})")
 
     # Refit on every speaker for the shipped model.
     scaler_all = StandardScaler().fit(x)
-    model_all = LogisticRegression(
-        C=args.c,
-        class_weight="balanced",
-        max_iter=3000,
-        solver="lbfgs",
-    )
+    model_all = new_model(args)
     model_all.fit(scaler_all.transform(x), y)
 
     payload = {
         "model_version": MODEL_VERSION,
         "kind": "vocal_delivery",
-        "trained_on": "2026-12-13",
+        "trained_on": "2026-12-14",
         "dataset": "RAVDESS (CC BY-NC-SA 4.0)",
         "note": (
             "Descriptive delivery estimate from acoustic statistics only. "
             "No speaker identification, no voiceprint, no diagnosis."
         ),
+        "inference": (
+            "confidence is a softmax over standardised one-vs-rest linear "
+            "scores; not a calibrated probability"
+        ),
+        "hyperparameters": {
+            "model": "logistic_regression",
+            "penalty": args.penalty,
+            "solver": args.solver,
+            "C": args.c,
+            "classWeight": "balanced",
+        },
         "labels": list(model_all.classes_),
         "constants": {
             "sampleRate": features.SAMPLE_RATE,
@@ -210,9 +256,13 @@ def main() -> None:
             "test_actors": sorted(TEST_ACTORS),
             "train_rows": int(train_mask.sum()),
             "test_rows": int(test_mask.sum()),
+            "feature_count": int(x.shape[1]),
             "accuracy": round(accuracy, 4),
             "macro_f1": round(macro_f1, 4),
             "weighted_f1": round(weighted_f1, 4),
+            "grouped_cv_folds": CV_FOLDS,
+            "grouped_cv_accuracy": round(cv_accuracy, 4),
+            "grouped_cv_macro_f1": round(cv_macro, 4),
             "labels": labels,
             "confusion_matrix": matrix,
             "per_label": {

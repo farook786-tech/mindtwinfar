@@ -25,24 +25,42 @@ audio never leaves the device.
 
 The journal records **16 kHz mono WAV**. The same samples are used twice:
 
-1. decoded and analysed locally in a background isolate;
+1. decoded and analysed locally (mobile: background isolate; web: main thread);
 2. uploaded once for speech-to-text, then discarded by the backend.
 
 No second recording and no server-side voice analysis are involved.
 
+## Mobile and web
+
+The model and feature extractor are platform-agnostic Dart: the same asset is
+loaded and the same inference runs on Android, iOS and Flutter web.
+
+- Mobile keeps recordings as files in app documents and journal rows in
+  SQLite; the delivery readout is stored locally with the row.
+- Web records WAV via `record_web`, analyses the in-memory bytes (nothing is
+  sent anywhere), keeps journal metadata in `localStorage`, and does not
+  persist the audio itself. A saved web entry can be read and shared, but not
+  replayed, re-transcribed or re-analysed.
+- Playback and the delivery readout are only ever populated from on-device
+  data; neither is written to Firestore or shared with a therapist.
+
 ## What is measured
 
-49 deterministic statistics per recording, computed from 25 ms / 10 ms frames:
+81 deterministic statistics per recording, computed from 25 ms / 10 ms frames:
 
 - energy, zero-crossing rate, spectral centroid, rolloff, flatness, flux
 - 13 MFCCs (26 mel filters, orthonormal DCT-II)
 - pitch via autocorrelation (80–400 Hz), voicing strength
 - speech ratio, voiced-run length, runs/second, longest pause
 - an energy-envelope peak rate as a rough articulation-rate proxy
+- dynamics: frame-to-frame MFCC change (mean absolute and std), energy change,
+  the fraction of the clip that is genuinely pitched, and pitch percentiles
+  (p10 / p50 / p90)
 
 Aggregation is mean + std over voiced frames, plus the whole-recording
-statistics. A frame is "voiced" only if it is within 25 dB of the loud frames
-**and** above an absolute floor, so a silent file is never scored as calm.
+statistics and the dynamics block. A frame is "voiced" only if it is within
+25 dB of the loud frames **and** above an absolute floor, so a silent file is
+never scored as calm.
 
 ## Labels
 
@@ -53,8 +71,11 @@ statistics. A frame is "voiced" only if it is within 25 dB of the loud frames
 | `tense` | strained / agitated delivery |
 | `low` | flat, low-energy delivery |
 
-Model: multinomial logistic regression over standardised features. Inference
-is a handful of multiplications, so the JSON asset is ~7 KB.
+Model (`vocal-delivery-v1.1.0`): L1-regularised logistic regression
+(C = 0.3, balanced class weights, one-vs-rest) over standardised features.
+Inference is a handful of multiplications, so the JSON asset is ~10 KB.
+Reported confidence is a softmax over the linear scores (the same argmax as
+the classifier's `predict`), not a calibrated probability.
 
 The recording-quality coach is heuristic (not learned): signal-to-noise, peak
 level, clipping, speech ratio, long pauses, and a clarity score, plus short
@@ -71,23 +92,40 @@ Speaker-independent evaluation — actors 21–24 are never seen in training:
 
 | Metric | Value |
 |---|---|
-| Accuracy | 0.6875 |
-| Macro F1 | 0.6519 |
-| Weighted F1 | 0.6814 |
-| Test rows | 288 (32 per original emotion) |
+| Accuracy | 0.7208 |
+| Macro F1 | 0.6763 |
+| Weighted F1 | 0.7135 |
+| Test rows | 240 (60 per held-out actor) |
+| 6-fold grouped CV accuracy | 0.6493 ± 0.0626 |
+| 6-fold grouped CV macro F1 | 0.6171 ± 0.0635 |
 
 Confusion matrix (rows = truth, columns = animated/calm/low/tense):
 
 ```
-[[49,  2,  2, 11],
- [ 0, 41,  5,  2],
- [ 5, 11, 12,  4],
- [23,  7,  3, 63]]
+[[45,  3,  3, 13],
+ [ 0, 41,  3,  4],
+ [ 5, 10, 12,  5],
+ [13,  5,  3, 75]]
 ```
 
-`low` is the weakest class (sad clips are often read as calm). This is an
-acted-speech corpus and English-only, so treat the numbers as a sanity check
-for a research/demo build, not as clinical validity.
+`low` is still the weakest class (F1 0.45; sad clips are often read as calm).
+This is an acted-speech corpus and English-only, so treat the numbers as a
+sanity check for a research/demo build, not as clinical validity.
+
+### How v1.1 was chosen
+
+The previous release (`v1.0.0`) used 49 features and an unregularised
+multinomial logistic regression: 0.6875 accuracy / 0.6519 macro F1 on the
+held-out actors, and 0.5861 macro F1 under 6-fold grouped cross-validation.
+
+Experiments compared logistic regression (L1/L2, several C values), RBF SVM,
+extra trees and gradient boosting, plus three feature extensions: MFCC
+deltas/prosody, second-order MFCC deltas, and jitter/shimmer/spectral-slope
+voice-quality measures. Feature selection and L1 sparsity were also tried.
+The chosen model adds the MFCC/energy-dynamics block and uses L1 with C = 0.3:
+it improves both the fixed speaker split and grouped CV, and keeps inference
+to one dot product per label. The extra jitter/shimmer/slope features and the
+tree models did not beat this on grouped CV, so they were left out.
 
 ## Licensing before a commercial release
 
@@ -121,7 +159,7 @@ cd ..
 flutter test test\vocal_features_test.dart
 ```
 
-The fixture test compares **all 49 features** and the softmax probabilities
+The fixture test compares **all 81 features** and the softmax probabilities
 between the Python reference and the Dart port. If the two pipelines drift
 apart, CI fails — that is the main protection against a model that behaves
 differently on a phone than in training.

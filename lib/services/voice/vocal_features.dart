@@ -92,7 +92,7 @@ class VocalStats {
 }
 
 class VocalAnalysis {
-  /// 49-element vector in [kVocalFeatureNames] order.
+  /// 81-element vector in [kVocalFeatureNames] order.
   final List<double> features;
   final VocalStats stats;
 
@@ -155,6 +155,39 @@ const List<String> kVocalFeatureNames = [
   'runs_per_second',
   'longest_pause_s',
   'syllable_rate',
+  // Dynamics block (v1.1): movement over time, pitchedness, pitch position.
+  'mfcc0_delta_abs_mean',
+  'mfcc1_delta_abs_mean',
+  'mfcc2_delta_abs_mean',
+  'mfcc3_delta_abs_mean',
+  'mfcc4_delta_abs_mean',
+  'mfcc5_delta_abs_mean',
+  'mfcc6_delta_abs_mean',
+  'mfcc7_delta_abs_mean',
+  'mfcc8_delta_abs_mean',
+  'mfcc9_delta_abs_mean',
+  'mfcc10_delta_abs_mean',
+  'mfcc11_delta_abs_mean',
+  'mfcc12_delta_abs_mean',
+  'mfcc0_delta_std',
+  'mfcc1_delta_std',
+  'mfcc2_delta_std',
+  'mfcc3_delta_std',
+  'mfcc4_delta_std',
+  'mfcc5_delta_std',
+  'mfcc6_delta_std',
+  'mfcc7_delta_std',
+  'mfcc8_delta_std',
+  'mfcc9_delta_std',
+  'mfcc10_delta_std',
+  'mfcc11_delta_std',
+  'mfcc12_delta_std',
+  'energy_delta_abs_mean',
+  'energy_delta_std',
+  'voiced_pitch_fraction',
+  'f0_p10',
+  'f0_p50',
+  'f0_p90',
 ];
 
 double _log10(double value) => math.log(value) / math.ln10;
@@ -524,6 +557,67 @@ class VocalFeatureExtractor {
     final peakDbfs = peak > 1e-6 ? 20.0 * _log10(peak) : -120.0;
     final clippingRatio = usableLength == 0 ? 0.0 : clipped / usableLength;
 
+    // Dynamics: frame-to-frame movement of the MFCCs and energy, plus how much
+    // of the clip is genuinely pitched. Computed over the same voiced mask as
+    // the means/stds so silence cannot dominate the summary.
+    final deltaAbs = Float64List(kVocalMfcc);
+    final deltaMean = Float64List(kVocalMfcc);
+    final deltaStd = Float64List(kVocalMfcc);
+    var deltaCount = 0;
+    var energyAbs = 0.0;
+    var energyMean = 0.0;
+    for (var t = 0; t < n; t++) {
+      if (!mask[t]) continue;
+      deltaCount++;
+      final row = matrix[t];
+      for (var j = 0; j < kVocalMfcc; j++) {
+        final delta = t == 0 ? 0.0 : row[7 + j] - matrix[t - 1][7 + j];
+        deltaAbs[j] += delta.abs();
+        deltaMean[j] += delta;
+      }
+      final energyDelta = t == 0 ? 0.0 : logEnergy[t] - logEnergy[t - 1];
+      energyAbs += energyDelta.abs();
+      energyMean += energyDelta;
+    }
+    if (deltaCount > 0) {
+      for (var j = 0; j < kVocalMfcc; j++) {
+        deltaAbs[j] /= deltaCount;
+        deltaMean[j] /= deltaCount;
+      }
+      energyAbs /= deltaCount;
+      energyMean /= deltaCount;
+    }
+    var energyStd = 0.0;
+    for (var t = 0; t < n; t++) {
+      if (!mask[t]) continue;
+      final row = matrix[t];
+      for (var j = 0; j < kVocalMfcc; j++) {
+        final delta = (t == 0 ? 0.0 : row[7 + j] - matrix[t - 1][7 + j]) -
+            deltaMean[j];
+        deltaStd[j] += delta * delta;
+      }
+      final energyDelta =
+          (t == 0 ? 0.0 : logEnergy[t] - logEnergy[t - 1]) - energyMean;
+      energyStd += energyDelta * energyDelta;
+    }
+    if (deltaCount > 0) {
+      for (var j = 0; j < kVocalMfcc; j++) {
+        deltaStd[j] = math.sqrt(deltaStd[j] / deltaCount);
+      }
+      energyStd = math.sqrt(energyStd / deltaCount);
+    }
+
+    final pitchFraction = n == 0 ? 0.0 : pitch.length / n;
+    var pitchP10 = 0.0;
+    var pitchP50 = 0.0;
+    var pitchP90 = 0.0;
+    if (pitch.isNotEmpty) {
+      final pitchValues = Float64List.fromList(pitch);
+      pitchP10 = voicePercentile(pitchValues, 10);
+      pitchP50 = voicePercentile(pitchValues, 50);
+      pitchP90 = voicePercentile(pitchValues, 90);
+    }
+
     final features = <double>[
       ...means,
       ...stds,
@@ -536,6 +630,14 @@ class VocalFeatureExtractor {
       runsPerSecond,
       longestPause,
       syllableRate,
+      ...deltaAbs,
+      ...deltaStd,
+      energyAbs,
+      energyStd,
+      pitchFraction,
+      pitchP10,
+      pitchP50,
+      pitchP90,
     ];
 
     return VocalAnalysis(

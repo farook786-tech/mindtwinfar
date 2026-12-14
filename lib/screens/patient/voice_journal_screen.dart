@@ -1,12 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart' show kIsWeb, debugPrint;
 import 'package:flutter/material.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 import 'package:uuid/uuid.dart';
 
@@ -15,9 +14,11 @@ import '../../core/widgets/app_card.dart';
 import '../../models/journal_tone.dart';
 import '../../models/vocal_delivery.dart';
 import '../../services/auth_service.dart';
-import '../../services/database_service.dart';
 import '../../services/journal_transcription_service.dart';
 import '../../services/voice/vocal_delivery_service.dart';
+import '../../services/voice/voice_audio.dart';
+import '../../services/voice/voice_journal_store.dart';
+import '../../services/voice/voice_paths.dart';
 
 /// Voice journal with optional AI speech-to-text.
 ///
@@ -37,7 +38,7 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
 
   late final AudioRecorder _recorder;
   late final AudioPlayer _audioPlayer;
-  late final DatabaseService _dbService;
+  late final VoiceJournalStore _store;
   late final AuthService _authService;
   late final JournalTranscriptionService _transcriptionService;
   late final VocalDeliveryService _vocalService;
@@ -57,7 +58,7 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
     super.initState();
     _recorder = AudioRecorder();
     _audioPlayer = AudioPlayer();
-    _dbService = DatabaseService();
+    _store = VoiceJournalStore.create();
     _authService = AuthService();
     _transcriptionService = JournalTranscriptionService();
     _vocalService = VocalDeliveryService();
@@ -75,8 +76,14 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
 
   Future<void> _startRecording() async {
     if (kIsWeb) {
-      _snack('Voice journaling is not available on web yet.');
-      return;
+      // The browser recorder needs a secure context (HTTPS or localhost) and
+      // microphone permission; both are requested by the recorder itself.
+      final supported =
+          await _recorder.isEncoderSupported(AudioEncoder.wav);
+      if (!supported) {
+        _snack('This browser cannot record WAV audio. Try Chrome or Edge.');
+        return;
+      }
     }
     try {
       if (!await _recorder.hasPermission()) {
@@ -84,14 +91,8 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
         return;
       }
 
-      final dir = await getApplicationDocumentsDirectory();
-      final journalDir = Directory('${dir.path}/voice_journals');
-      if (!await journalDir.exists()) {
-        await journalDir.create(recursive: true);
-      }
-
       final timestamp = DateTime.now().millisecondsSinceEpoch;
-      final path = '${journalDir.path}/journal_$timestamp.wav';
+      final path = await newVoiceJournalPath(timestamp);
 
       // 16 kHz mono WAV: the same samples feed the on-device delivery model and
       // the one-off speech-to-text upload, so no second recording is needed.
@@ -117,19 +118,30 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
 
   Future<void> _stopRecording() async {
     if (!_isRecording) return;
-    String? path;
+    String? source;
     try {
-      path = await _recorder.stop();
+      source = await _recorder.stop();
     } catch (e) {
       debugPrint('Recorder stop failed: $e');
     }
     _stopTimer();
     if (mounted) setState(() => _isRecording = false);
-    if (path == null) return;
+    if (source == null) return;
+
+    // On the web the recorder returns a blob: URL; read its bytes now so the
+    // same review sheet and on-device analysis work in the browser. The audio
+    // stays in memory for this session only.
+    final Uint8List? webBytes = kIsWeb ? await readVoiceAudio(source) : null;
+    if (kIsWeb && webBytes == null) {
+      await deleteVoiceAudio(source);
+      if (!mounted) return;
+      _snack('Could not read the recording. Please try again.');
+      return;
+    }
 
     final duration = _recordingDuration;
     if (duration < 1) {
-      await _deleteFileQuietly(path);
+      await deleteVoiceAudio(source);
       if (!mounted) return;
       _snack('That was too short — hold on a little longer.');
       return;
@@ -143,7 +155,8 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
       enableDrag: false,
       backgroundColor: AppTheme.cardDark,
       builder: (_) => _JournalReviewSheet(
-        filePath: path!,
+        filePath: source!,
+        audioBytes: webBytes,
         durationSeconds: duration,
         transcriptionService: _transcriptionService,
         vocalService: _vocalService,
@@ -151,14 +164,21 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
     );
 
     if (draft == null) {
-      await _deleteFileQuietly(path);
+      await deleteVoiceAudio(source);
       return;
     }
-    await _persistRecording(path: path, duration: duration, draft: draft);
+    await _persistRecording(
+      source: source,
+      audioBytes: webBytes,
+      duration: duration,
+      draft: draft,
+    );
+    if (kIsWeb) await deleteVoiceAudio(source);
   }
 
   Future<void> _persistRecording({
-    required String path,
+    required String source,
+    required Uint8List? audioBytes,
     required int duration,
     required _JournalDraft draft,
   }) async {
@@ -171,13 +191,17 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
     final text = draft.text.trim();
     final localId = const Uuid().v4();
     final tone = draft.tone;
+    // On the web the audio is not persisted; keep a synthetic .wav reference
+    // so the entry still advertises that it came from a recording.
+    final filePath = kIsWeb ? 'web:$localId.wav' : source;
 
     var savedLocally = false;
     try {
-      await _dbService.insertVoiceJournal(
+      await _store.insert(
         id: localId,
         patientId: userId,
-        filePath: path,
+        filePath: filePath,
+        audioBytes: audioBytes,
         transcription: text,
         duration: duration,
         date: DateTime.now().toIso8601String(),
@@ -210,7 +234,7 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
         createOnly: true,
       );
       if (savedLocally && cloudStatus.startsWith('Shared')) {
-        await _dbService.markVoiceJournalShared(localId);
+        await _store.markShared(localId);
       }
     }
 
@@ -219,8 +243,12 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
 
     final parts = <String>[
       savedLocally
-          ? 'Voice journal saved on this device.'
-          : 'Could not save the recording on this device.',
+          ? (kIsWeb
+              ? 'Voice journal saved in this browser.'
+              : 'Voice journal saved on this device.')
+          : (kIsWeb
+              ? 'Could not save the recording in this browser.'
+              : 'Could not save the recording on this device.'),
       if (cloudStatus != null) cloudStatus,
     ];
     ScaffoldMessenger.of(context).showSnackBar(
@@ -316,11 +344,10 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
   // ------------------------------------------------------------ saved entries
 
   Future<void> _loadJournals() async {
-    if (kIsWeb) return;
     try {
       final userId = _authService.currentUserId;
       if (userId == null) return;
-      final journals = await _dbService.getVoiceJournals(userId);
+      final journals = await _store.list(userId);
       if (!mounted) return;
       setState(() => _journals = journals);
     } catch (e) {
@@ -332,6 +359,13 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
     final id = journal['id'] as String?;
     final path = journal['filePath'] as String?;
     if (id == null || path == null || path.isEmpty) return;
+    if (kIsWeb) {
+      _snack(
+        'The browser does not keep the audio after saving, so this entry cannot '
+        'be transcribed again. Record a new entry to get a transcript.',
+      );
+      return;
+    }
 
     setState(() => _busyJournalId = id);
     try {
@@ -343,7 +377,7 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
       final tone = result.tone;
       final toneUsable = tone != null && tone.available;
 
-      await _dbService.updateVoiceJournalTranscript(
+      await _store.updateTranscript(
         id,
         transcription: result.transcript,
         sentimentScore: result.sentimentScore,
@@ -432,7 +466,7 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
         tone: tone,
       );
       if (tone != null && tone.available) {
-        await _dbService.updateVoiceJournalTranscript(
+        await _store.updateTranscript(
           id,
           transcription: text,
           sentimentScore: tone.valence,
@@ -456,7 +490,7 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
       );
       if (status.startsWith('Shared') ||
           status.startsWith('You are not linked')) {
-        await _dbService.markVoiceJournalShared(id);
+        await _store.markShared(id);
       }
       await _loadJournals();
       if (!mounted) return;
@@ -491,7 +525,7 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
         return;
       }
 
-      await _dbService.updateVoiceJournalTranscript(
+      await _store.updateTranscript(
         id,
         transcription: text,
         sentimentScore: tone.valence,
@@ -537,11 +571,24 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
     final id = journal['id'] as String?;
     final path = journal['filePath'] as String?;
     if (id == null || path == null || path.isEmpty) return;
+    if (kIsWeb) {
+      _snack(
+        'The browser does not keep the audio after saving, so this entry cannot '
+        'be re-analysed. Record a new entry to see its delivery readout.',
+      );
+      return;
+    }
+
+    final bytes = await readVoiceAudio(path);
+    if (bytes == null) {
+      _snack('Audio file not found');
+      return;
+    }
 
     setState(() => _busyJournalId = id);
     try {
-      final result = await _vocalService.analyseFile(path);
-      await _dbService.updateVoiceJournalVocalDelivery(
+      final result = await _vocalService.analyseBytes(bytes);
+      await _store.updateVocalDelivery(
         id,
         jsonEncode(result.toJson()),
       );
@@ -549,7 +596,7 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
       if (!mounted) return;
       _snack(
         result.available
-            ? 'Vocal delivery updated on this phone.'
+            ? 'Vocal delivery updated on this device.'
             : result.reasonText,
       );
     } catch (e) {
@@ -631,8 +678,8 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
     if (confirmed != true) return;
 
     try {
-      if (path != null && path.isNotEmpty) await _deleteFileQuietly(path);
-      await _dbService.deleteVoiceJournal(id);
+      if (path != null && path.isNotEmpty) await deleteVoiceAudio(path);
+      await _store.delete(id);
       try {
         await FirebaseFirestore.instance
             .collection('journal_entries')
@@ -648,20 +695,15 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
     }
   }
 
-  Future<void> _deleteFileQuietly(String path) async {
-    try {
-      final file = File(path);
-      if (await file.exists()) await file.delete();
-    } catch (e) {
-      debugPrint('Could not delete audio file: $e');
-    }
-  }
-
   // ------------------------------------------------------------------ player
 
-  Future<void> _playJournal(String filePath, String journalId) async {
-    if (kIsWeb) {
-      _snack('Playback is not available on web');
+  Future<void> _playJournal(
+    Map<String, dynamic> journal,
+    String journalId,
+  ) async {
+    final filePath = journal['filePath'] as String? ?? '';
+    if (filePath.isEmpty) {
+      _snack('Audio is not available for this entry');
       return;
     }
     try {
@@ -675,13 +717,22 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
         return;
       }
 
-      if (filePath.isEmpty || !File(filePath).existsSync()) {
-        _snack('Audio file not found');
+      // Web entries have no stored audio; native entries play from their file.
+      final bytes = kIsWeb ? await readVoiceAudio(filePath) : null;
+      if (kIsWeb && bytes == null) {
+        _snack(
+          'The browser does not keep the audio after saving. Record a new '
+          'entry to listen again.',
+        );
         return;
       }
 
       await _audioPlayer.stop();
-      await _audioPlayer.play(DeviceFileSource(filePath));
+      if (kIsWeb) {
+        await _audioPlayer.play(BytesSource(bytes!));
+      } else {
+        await _audioPlayer.play(DeviceFileSource(filePath));
+      }
       if (!mounted) return;
       setState(() {
         _isPlaying = true;
@@ -812,7 +863,9 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
                     ),
                   const SizedBox(height: 6),
                   Text(
-                    'Up to 5 minutes · audio stays on this phone',
+                    kIsWeb
+                        ? 'Up to 5 minutes · analysed in your browser'
+                        : 'Up to 5 minutes · audio stays on this phone',
                     style: TextStyle(
                       fontSize: 12,
                       color: AppColors.ink.withValues(alpha: 0.45),
@@ -864,7 +917,7 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
           Row(
             children: [
               GestureDetector(
-                onTap: () => _playJournal(journal['filePath'] ?? '', id),
+                onTap: () => _playJournal(journal, id),
                 child: Icon(
                   _playingId == id && _isPlaying
                       ? Icons.pause_circle
@@ -1061,6 +1114,9 @@ class _JournalDraft {
 /// Post-recording sheet: optional AI transcription, editable text, share choice.
 class _JournalReviewSheet extends StatefulWidget {
   final String filePath;
+
+  /// Bytes captured in the browser (null on native, where [filePath] is read).
+  final Uint8List? audioBytes;
   final int durationSeconds;
   final JournalTranscriptionService transcriptionService;
   final VocalDeliveryService vocalService;
@@ -1070,6 +1126,7 @@ class _JournalReviewSheet extends StatefulWidget {
     required this.durationSeconds,
     required this.transcriptionService,
     required this.vocalService,
+    this.audioBytes,
   });
 
   @override
@@ -1092,17 +1149,21 @@ class _JournalReviewSheetState extends State<_JournalReviewSheet> {
   void initState() {
     super.initState();
     _controller.addListener(_onTextChanged);
-    if (widget.filePath.toLowerCase().endsWith('.wav')) {
+    if (widget.audioBytes != null ||
+        widget.filePath.toLowerCase().endsWith('.wav')) {
       _analysingVocal = true;
       unawaited(_analyseVocal());
     }
   }
 
-  /// Reads the WAV on this phone and describes how the entry was spoken.
-  /// Non-fatal: transcription and saving work even if this fails.
+  /// Describes how the entry was spoken. On mobile the WAV is read from this
+  /// device; in the browser the bytes are already in memory. Non-fatal:
+  /// transcription and saving work even if this fails.
   Future<void> _analyseVocal() async {
     try {
-      final result = await widget.vocalService.analyseFile(widget.filePath);
+      final bytes = widget.audioBytes ?? await readVoiceAudio(widget.filePath);
+      if (bytes == null) return;
+      final result = await widget.vocalService.analyseBytes(bytes);
       if (!mounted) return;
       setState(() => _vocal = result);
     } catch (e) {
@@ -1148,10 +1209,17 @@ class _JournalReviewSheetState extends State<_JournalReviewSheet> {
       _error = null;
     });
     try {
-      final result = await widget.transcriptionService.transcribeFile(
-        widget.filePath,
-        durationSeconds: widget.durationSeconds,
-      );
+      final bytes = widget.audioBytes;
+      final result = bytes != null
+          ? await widget.transcriptionService.transcribeBytes(
+              bytes,
+              fileName: 'recording.wav',
+              durationSeconds: widget.durationSeconds,
+            )
+          : await widget.transcriptionService.transcribeFile(
+              widget.filePath,
+              durationSeconds: widget.durationSeconds,
+            );
       if (!mounted) return;
       _controller.text = result.transcript;
       setState(() {
@@ -1334,7 +1402,9 @@ class _JournalReviewSheetState extends State<_JournalReviewSheet> {
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    'Listening to how you spoke — on this phone…',
+                    kIsWeb
+                        ? 'Listening to how you spoke — in this browser…'
+                        : 'Listening to how you spoke — on this device…',
                     style: TextStyle(color: AppColors.ink60, fontSize: 12),
                   ),
                 ],
@@ -1349,16 +1419,27 @@ class _JournalReviewSheetState extends State<_JournalReviewSheet> {
               value: _share,
               onChanged: (v) => setState(() => _share = v ?? false),
               title: const Text('Share the text with my therapist'),
-              subtitle: const Text(
-                'Only the transcript/note is shared. The audio stays on this phone.',
+              subtitle: Text(
+                kIsWeb
+                    ? 'Only the transcript/note is shared. The audio is analysed '
+                        'in this browser and never uploaded.'
+                    : 'Only the transcript/note is shared. The audio stays on '
+                        'this phone.',
               ),
             ),
             const SizedBox(height: 4),
             Text(
-              'Transcription is used once to convert speech to text. The recording is '
-              'not stored on our servers. Tone is estimated from your words only — '
-              'never from your voice — and is not a diagnosis. Vocal delivery is '
-              'analysed on this phone and stays on this phone.',
+              kIsWeb
+                  ? 'Transcription is used once to convert speech to text. The '
+                      'recording is not stored on our servers. Tone is estimated '
+                      'from your words only — never from your voice — and is not '
+                      'a diagnosis. Vocal delivery is analysed in this browser; '
+                      'the audio is not kept after you save.'
+                  : 'Transcription is used once to convert speech to text. The '
+                      'recording is not stored on our servers. Tone is estimated '
+                      'from your words only — never from your voice — and is not '
+                      'a diagnosis. Vocal delivery is analysed on this phone and '
+                      'stays on this phone.',
               style: TextStyle(
                 color: AppColors.ink.withValues(alpha: 0.4),
                 fontSize: 11,

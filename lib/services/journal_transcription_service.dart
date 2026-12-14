@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show kIsWeb, immutable;
 import 'package:http/http.dart' as http;
@@ -129,13 +130,14 @@ class JournalTranscriptionService {
         _tokenService = tokenService ?? TokenService(),
         _backend = backend ?? BackendApiService();
 
+  /// Native helper: reads a saved WAV from disk and uploads it once.
   Future<JournalTranscription> transcribeFile(
     String filePath, {
     int durationSeconds = 0,
   }) async {
     if (kIsWeb) {
       throw const JournalTranscriptionException(
-        'Voice transcription is not available on web yet.',
+        'Use transcribeBytes for recordings captured in the browser.',
       );
     }
 
@@ -146,7 +148,20 @@ class JournalTranscriptionService {
       );
     }
 
-    final bytes = await file.readAsBytes();
+    return transcribeBytes(
+      await file.readAsBytes(),
+      fileName: filePath,
+      durationSeconds: durationSeconds,
+    );
+  }
+
+  /// Uploads a recording held in memory. Works on mobile and web; the bytes
+  /// are sent once to the backend and never stored there.
+  Future<JournalTranscription> transcribeBytes(
+    Uint8List bytes, {
+    String fileName = 'recording.wav',
+    int durationSeconds = 0,
+  }) async {
     if (bytes.isEmpty) {
       throw const JournalTranscriptionException(
         'That recording is empty. Please record again.',
@@ -176,7 +191,7 @@ class JournalTranscriptionService {
             headers: headers,
             body: jsonEncode({
               'audioBase64': base64Encode(bytes),
-              'mimeType': _mimeTypeFor(filePath),
+              'mimeType': _mimeTypeFor(fileName),
               'durationSeconds': durationSeconds,
             }),
           )

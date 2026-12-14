@@ -72,6 +72,18 @@ FEATURE_NAMES: List[str] = (
         "longest_pause_s",
         "syllable_rate",
     ]
+    # Dynamics block (added in v1.1): how fast the spectrum and energy move,
+    # how much of the clip is genuinely pitched, and where the pitch sits.
+    + [f"mfcc{i}_delta_abs_mean" for i in range(N_MFCC)]
+    + [f"mfcc{i}_delta_std" for i in range(N_MFCC)]
+    + [
+        "energy_delta_abs_mean",
+        "energy_delta_std",
+        "voiced_pitch_fraction",
+        "f0_p10",
+        "f0_p50",
+        "f0_p90",
+    ]
 )
 
 
@@ -291,6 +303,58 @@ class VocalStats:
         }
 
 
+def _dynamic_features(
+    matrix: np.ndarray,
+    log_energy: np.ndarray,
+    f0_all: np.ndarray,
+    voiced: np.ndarray,
+    mask: np.ndarray,
+) -> np.ndarray:
+    """Clip-level dynamics: frame-to-frame change in MFCC and energy.
+
+    These separate deliveries that share a similar average spectrum (for
+    example a slow, flat ``low`` reading and a steady ``calm`` one) but move
+    differently over time.
+    """
+    n = matrix.shape[0]
+    mfcc = matrix[:, 7:]
+    delta = np.zeros_like(mfcc)
+    if n > 1:
+        delta[1:] = mfcc[1:] - mfcc[:-1]
+    selected = delta[mask]
+    if selected.size:
+        abs_d_mean = np.mean(np.abs(selected), axis=0)
+        d_std = np.std(selected, axis=0)
+    else:
+        abs_d_mean = np.zeros(N_MFCC, dtype=np.float64)
+        d_std = np.zeros(N_MFCC, dtype=np.float64)
+
+    d_energy = np.zeros_like(log_energy)
+    if n > 1:
+        d_energy[1:] = log_energy[1:] - log_energy[:-1]
+    energy_selected = d_energy[mask]
+    energy_abs = float(np.mean(np.abs(energy_selected))) if energy_selected.size else 0.0
+    energy_std = float(np.std(energy_selected)) if energy_selected.size else 0.0
+
+    usable = voiced & (matrix[:, 6] >= VOICING_FLOOR) & (f0_all > 0)
+    fraction = float(np.sum(usable) / n) if n else 0.0
+    if int(np.sum(usable)) > 0:
+        pitch = f0_all[usable]
+        p10 = percentile(pitch, 10)
+        p50 = percentile(pitch, 50)
+        p90 = percentile(pitch, 90)
+    else:
+        p10 = p50 = p90 = 0.0
+
+    return np.concatenate(
+        [
+            abs_d_mean,
+            d_std,
+            [energy_abs, energy_std, fraction, p10, p50, p90],
+        ]
+    )
+
+
 def analyse(samples: np.ndarray) -> Tuple[np.ndarray, VocalStats]:
     """Full feature vector + quality stats for mono float samples at 16 kHz."""
     if samples.ndim != 1:
@@ -353,6 +417,7 @@ def analyse(samples: np.ndarray) -> Tuple[np.ndarray, VocalStats]:
                 longest_pause,
                 syllable_rate,
             ],
+            _dynamic_features(matrix, log_energy, f0_all, voiced, mask),
         ]
     )
     stats = VocalStats(

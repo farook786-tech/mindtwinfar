@@ -31,10 +31,10 @@ void main() {
       ) as Map;
       final names = (asset['featureNames'] as List).cast<String>();
       expect(names, kVocalFeatureNames);
-      expect(names.length, 49);
+      expect(names.length, 81);
     });
 
-    test('extracts the same 49 features as the Python pipeline', () {
+    test('extracts the same 81 features as the Python pipeline', () {
       final bytes = File('test/fixtures/vocal_parity.wav').readAsBytesSync();
       final audio = WavDecoder.decode(bytes);
       expect(audio.sampleRate, kVocalSampleRate);
@@ -164,7 +164,7 @@ void main() {
           'tense': 0.61,
           'low': 0.19
         },
-        modelVersion: 'vocal-delivery-v1.0.0',
+        modelVersion: 'vocal-delivery-v1.1.0',
         quality: VocalQuality(
           clarity: 0.8,
           flags: ['noisy'],

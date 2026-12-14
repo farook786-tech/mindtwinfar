@@ -81,6 +81,7 @@ firebase auth:export auth_users.json --project mindtwin-60879
 
 - The therapist selector reads from Firestore and should show the available therapist accounts stored in Firebase.
 - The project runs best on Flutter web in this workspace because the Windows desktop toolchain is not configured.
+- Voice Journal works on mobile and Flutter web. Recordings are 16 kHz WAV; the vocal-delivery model runs entirely on-device/in-browser, and only the transcript is shared. On web, journal metadata is kept in `localStorage` and the audio is not persisted. See `voice_model/README.md`.
 - The backend also has a dedicated guide in `backend/README.md`.
 
 ## Repo Hygiene
