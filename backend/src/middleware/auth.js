@@ -20,9 +20,9 @@ const authMiddleware = async (req, res, next) => {
       // is restored via Firebase Auth without a local backend JWT).
       const admin = getFirebaseAdmin();
       if (admin) {
-        const fbDecoded = await admin.auth().verifyIdToken(token);
+        const fbDecoded = await admin.auth().verifyIdToken(token, true);
         req.userId = fbDecoded.uid;
-        req.userRole = fbDecoded.role || 'patient';
+        req.userRole = typeof fbDecoded.role === 'string' ? fbDecoded.role : '';
         return next();
       }
       throw new Error('Invalid token');

@@ -56,7 +56,22 @@ router.put('/:patientId', authMiddleware, requirePatientAccess, (req, res) => {
       return res.status(404).json({ error: 'Patient not found' });
     }
 
-    const { risk_score, wellbeing_score, current_risk_score, therapist_id } = req.body;
+    if (
+      patient.user_id !== req.userId
+      && patient.therapist_id !== req.userId
+      && req.userRole !== 'admin'
+    ) {
+      return res.status(403).json({ error: 'Access denied' });
+    }
+
+    const body = req.body || {};
+    const isPrivileged = req.userRole === 'therapist' || req.userRole === 'admin';
+    const protectedFields = ['therapist_id', 'risk_score', 'wellbeing_score', 'current_risk_score'];
+    if (!isPrivileged && protectedFields.some((field) => body[field] !== undefined)) {
+      return res.status(403).json({ error: 'Patients cannot modify clinical scores or therapist assignment' });
+    }
+
+    const { risk_score, wellbeing_score, current_risk_score, therapist_id } = body;
 
     // Clinical scores must be finite numbers in range. Reassigning a patient to
     // another therapist is an administrative action, never a patient- or
