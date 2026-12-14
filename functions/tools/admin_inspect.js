@@ -7,6 +7,8 @@
  * Prints one line per Auth user:
  *   uid | email | users.role | users.therapistId | users.name | customClaims
  */
+'use strict';
+
 const path = require('path');
 const admin = require('firebase-admin');
 
