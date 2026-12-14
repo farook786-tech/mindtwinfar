@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pdf/widgets.dart' as pw;
 import '../../core/theme/app_theme.dart';
@@ -33,6 +34,10 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
   PrivacySettings _privacySettings = PrivacySettings.defaults;
   StreamSubscription<PrivacySettings>? _privacySubscription;
 
+  bool _shareLiveHeartRate = true;
+  bool _liveHeartRateLoaded = false;
+  bool _liveHeartRateSaving = false;
+
   bool _isLoading = false;
   bool _isDeleting = false;
   bool _isTestingBackend = false;
@@ -48,6 +53,7 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
     _backendApiService = BackendApiService();
     _loadCachedPrivacySettings();
     _subscribePrivacySettings();
+    _loadLiveHeartRateConsent();
     _loadBackendUrl();
   }
 
@@ -114,6 +120,62 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
             'Auto-detect failed. Enter URL manually (example: http://192.168.1.10:5000).';
       }
     });
+  }
+
+  Future<void> _loadLiveHeartRateConsent() async {
+    final userId = _authService.currentUserId;
+    if (userId == null) {
+      if (mounted) setState(() => _liveHeartRateLoaded = true);
+      return;
+    }
+    try {
+      final doc = await FirebaseFirestore.instance.collection('users').doc(userId).get();
+      final data = doc.data() ?? const <String, dynamic>{};
+      final settings = data['settings'];
+      final consent = settings is Map ? settings['liveHeartRateConsent'] : null;
+      if (!mounted) return;
+      setState(() {
+        _shareLiveHeartRate = consent is bool ? consent : true;
+        _liveHeartRateLoaded = true;
+      });
+    } catch (e) {
+      debugPrint('[Ethics] load liveHeartRateConsent failed: $e');
+      if (mounted) setState(() => _liveHeartRateLoaded = true);
+    }
+  }
+
+  Future<void> _setLiveHeartRateConsent(bool value) async {
+    final userId = _authService.currentUserId;
+    if (userId == null || _liveHeartRateSaving) return;
+    final previous = _shareLiveHeartRate;
+    setState(() {
+      _shareLiveHeartRate = value;
+      _liveHeartRateSaving = true;
+      _statusMessage = null;
+      _statusIsError = false;
+    });
+    try {
+      await FirebaseFirestore.instance.collection('users').doc(userId).set({
+        'settings': {'liveHeartRateConsent': value},
+      }, SetOptions(merge: true));
+      if (!mounted) return;
+      setState(() {
+        _liveHeartRateSaving = false;
+        _statusMessage = value
+            ? 'Live heart-rate sharing is on.'
+            : 'Live heart-rate sharing is off. Your therapist will no longer see heart-rate values.';
+        _statusIsError = false;
+      });
+    } catch (e) {
+      debugPrint('[Ethics] save liveHeartRateConsent failed: $e');
+      if (!mounted) return;
+      setState(() {
+        _shareLiveHeartRate = previous;
+        _liveHeartRateSaving = false;
+        _statusIsError = true;
+      });
+      _showSnack('Could not save heart-rate sharing preference. Check your connection.', isError: true);
+    }
   }
 
   Future<void> _loadCachedPrivacySettings() async {
@@ -326,14 +388,28 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
             ),
             const SizedBox(height: 16),
 
-            // HIPAA Compliant Sharing
+            // Live heart-rate sharing consent (separate from general privacy settings).
             _buildControlCard(
-              title: 'HIPAA-Compliant Sharing',
-              description: 'Share data with your care team following HIPAA',
+              title: 'Share Live Heart Rate',
+              description:
+                  'Allow your linked therapist to see live heart-rate readings from your watch. You can turn this off at any time.',
+              value: _shareLiveHeartRate,
+              onChanged: (!_liveHeartRateLoaded || _liveHeartRateSaving)
+                  ? null
+                  : (value) => _setLiveHeartRateConsent(value),
+              icon: Icons.monitor_heart_outlined,
+              recommended: true,
+            ),
+            const SizedBox(height: 12),
+
+            // General care-team sharing preference (not a HIPAA certification claim).
+            _buildControlCard(
+              title: 'Share Data with Your Care Team',
+              description: 'Allow your care team to view the data you choose to share in this app.',
               value: _privacySettings.hipaaCompliantSharing,
               onChanged: (value) => _updatePrivacy(
                 _privacySettings.copyWith(hipaaCompliantSharing: value),
-                successMessage: 'HIPAA-compliant sharing preference saved.',
+                successMessage: 'Care-team sharing preference saved.',
               ),
               icon: Icons.health_and_safety,
               recommended: true,
@@ -516,7 +592,7 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
     required String title,
     required String description,
     required bool value,
-    required ValueChanged<bool> onChanged,
+    required ValueChanged<bool>? onChanged,
     required IconData icon,
     required bool recommended,
   }) {
@@ -1018,18 +1094,17 @@ class _EthicsControlScreenState extends State<EthicsControlScreen> {
               ),
               SizedBox(height: 12),
               Text(
-                '''MindTwin is committed to protecting your privacy:
+                '''MindTwin is a prototype designed to handle your data carefully:
 
-• Your health data is YOUR property
-• We never sell your data
-• End-to-end encryption for transmissions
-• Local-first storage architecture
-• HIPAA & GDPR compliant
-• Right to deletion & portability
-• Regular security audits
-• Transparent data practices
+- Your health data belongs to you.
+- We do not sell your data.
+- Data is sent over encrypted connections (HTTPS/TLS) and stored in Firebase.
+- Only you and your linked care team can access shared data, based on your settings.
+- You can turn live heart-rate sharing off at any time.
+- You can export or delete your data from this screen.
 
-Contact: privacy@mindtwin.ai''',
+This app is a support tool, not an emergency service or a medical diagnosis system.
+If you are in danger or need urgent help, contact local emergency services.''',
                 style: TextStyle(
                   color: AppColors.ink70,
                   fontSize: 12,

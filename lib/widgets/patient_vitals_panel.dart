@@ -16,12 +16,22 @@ import '../services/vitals_repository.dart';
 /// open instead of ~1,440 (docs/DATA_MODEL.md "Free-tier budget"). Requires Firestore
 /// composite index `vitals (patientId ASC, measuredAt DESC)`.
 class PatientVitalsPanel extends StatelessWidget {
-  const PatientVitalsPanel({super.key, required this.patientId});
+  const PatientVitalsPanel({
+    super.key,
+    required this.patientId,
+    this.respectHeartRateConsent = false,
+  });
 
   final String patientId;
+  /// When true (therapist/caregiver views), hide heart-rate values/chart if the
+  /// patient has turned off live heart-rate sharing.
+  final bool respectHeartRateConsent;
 
   @override
-  Widget build(BuildContext context) => _VitalsPanelBody(patientId: patientId);
+  Widget build(BuildContext context) => _VitalsPanelBody(
+        patientId: patientId,
+        respectHeartRateConsent: respectHeartRateConsent,
+      );
 }
 
 class _Thresholds {
@@ -43,8 +53,9 @@ class _Thresholds {
 }
 
 class _VitalsPanelBody extends StatefulWidget {
-  const _VitalsPanelBody({required this.patientId});
+  const _VitalsPanelBody({required this.patientId, required this.respectHeartRateConsent});
   final String patientId;
+  final bool respectHeartRateConsent;
 
   @override
   State<_VitalsPanelBody> createState() => _VitalsPanelBodyState();
@@ -146,6 +157,28 @@ class _VitalsPanelBodyState extends State<_VitalsPanelBody> {
   Widget _content(List<VitalReading> all0, _Thresholds th, Map<String, dynamic>? user) {
     final now = DateTime.now();
     final start = _windowStart;
+    final settings = user?['settings'];
+    final heartRateConsentOn = !(settings is Map && settings['liveHeartRateConsent'] == false);
+    if (widget.respectHeartRateConsent && !heartRateConsentOn) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Icon(Icons.monitor_heart_outlined, color: AppTheme.primaryIndigo, size: 20),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text('Vitals (last 24 h)',
+                  style: TextStyle(color: AppColors.ink, fontSize: 15, fontWeight: FontWeight.w700)),
+            ),
+          ]),
+          const SizedBox(height: 12),
+          Text(
+            'Heart-rate sharing is turned off by this patient.',
+            style: TextStyle(color: AppColors.ink70, fontSize: 13),
+          ),
+        ],
+      );
+    }
     final all = all0.where((r) => !r.measuredAt.isBefore(start)).toList(); // newest first
     final hr = all.where((r) => r.type == VitalType.heartRate && r.value.isFinite).toList(); // newest first
     final latestHr = hr.isNotEmpty ? hr.first : null;
