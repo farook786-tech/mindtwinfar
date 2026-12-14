@@ -270,6 +270,8 @@ class _VoiceJournalScreenState extends State<VoiceJournalScreen> {
       'durationSeconds': durationSeconds,
       'hasAudio': true,
       'audioUploaded': false,
+      // Deliberately no vocal-delivery fields: acoustic analysis is on-device
+      // only and is never written to Firestore.
       ...transcriptFields,
     };
 

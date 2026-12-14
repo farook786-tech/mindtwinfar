@@ -1,0 +1,5 @@
+# Training-only dependencies. The shipped model is a JSON asset and the app
+# needs none of these at runtime.
+numpy>=1.24
+scipy>=1.10
+scikit-learn>=1.3

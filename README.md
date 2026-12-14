@@ -8,6 +8,7 @@ MindTwin is a Flutter mental health app with Firebase-backed authentication and 
 - Firebase auth and Firestore integration
 - Node backend under `backend/`
 - ML inference service under `ml_service/`
+- On-device vocal-delivery model under `voice_model/` (training + parity tests)
 - Deployment config in `render.yaml`
 
 ## Current Runtime Flow
@@ -25,7 +26,7 @@ MindTwin is a Flutter mental health app with Firebase-backed authentication and 
 - Shared auth logic: `lib/services/auth_service.dart`
 - Backend entry point: `backend/index.js`
 - Backend package config: `backend/package.json`
-- Firestore rules are managed in the Firebase console (project `mindtwin-60879`)
+- Firestore rules are versioned in `firestore.rules` (project `mindtwin-60879`)
 
 ## Run Locally
 
